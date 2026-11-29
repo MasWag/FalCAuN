@@ -1,5 +1,6 @@
 package net.maswag.falcaun.temporal;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -104,6 +105,22 @@ public class TemporalNext<I> extends AbstractTemporalLogic<I> {
     @Override
     public List<TemporalLogic<I>> getAllConjunctions() {
         return subFml.getAllConjunctions();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return TemporalNext.class;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Arrays.asList(subFml, nullPositive);
     }
 
     public static class STLNext extends TemporalNext<List<Double>> implements STLCost {

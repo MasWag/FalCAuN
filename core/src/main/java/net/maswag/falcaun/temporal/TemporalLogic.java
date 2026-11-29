@@ -19,6 +19,29 @@ import net.maswag.falcaun.signal.IOSignal;
  */
 public interface TemporalLogic<I> extends Function<IOSignal<I>, Double> {
     /**
+     * Returns a human-readable string representation of the formula.
+     *
+     * <p>The representation is unambiguous only for the formulas supported by the parsers: if a formula is
+     * structurally equal to one constructed by {@link STLFactory} or {@link LTLFactory}, its string representation is
+     * parsed back to a structurally equal formula. Otherwise, structurally different formulas may have the same string
+     * representation, e.g.:</p>
+     * <ul>
+     * <li>empty or singleton conjunctions and disjunctions,</li>
+     * <li>n-ary conjunctions and disjunctions, which are parsed back as left-nested binary ones,</li>
+     * <li>the next operator, whose {@code nullPositive} flag is not printed,</li>
+     * <li>LTL atomic propositions with both input and output symbols, which are printed like conjunctions,</li>
+     * <li>LTL symbols outside the grammar and non-finite STL thresholds, which the parsers reject, and</li>
+     * <li>other formulas outside the grammar, e.g., {@link TemporalConst}.</li>
+     * </ul>
+     * <p>Thus, this method must not be used as a substitute for structural equality or as a unique key, e.g., of a
+     * cache.</p>
+     *
+     * @return a human-readable string representation of the formula
+     */
+    @Override
+    String toString();
+
+    /**
      * Returns a string representation of the formula in the format of <a href="https://ltsmin.utwente.nl/assets/man/ltsmin-ltl.html">LTSMin</a>.
      *
      * @return a {@link java.lang.String} object representing the formula in the format of LTSMin.

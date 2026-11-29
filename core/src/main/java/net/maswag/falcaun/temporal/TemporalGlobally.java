@@ -118,6 +118,14 @@ public class TemporalGlobally<I> extends TemporalOp<I> {
         return subFml.getAllConjunctions();
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return TemporalGlobally.class;
+    }
+
     public static class STLGlobally extends TemporalGlobally<List<Double>> implements STLCost {
         public STLGlobally(STLCost subFml) {
             super(subFml);

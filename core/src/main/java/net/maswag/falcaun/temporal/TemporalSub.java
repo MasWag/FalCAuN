@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.maswag.falcaun.signal.IOSignal;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,7 +51,7 @@ public class TemporalSub<I> extends AbstractTemporalLogic<I> {
 
     @Override
     public String toString() {
-        String result = (subFml instanceof TemporalEventually) ? " <>" : " []";
+        String result = (subFml instanceof TemporalEventually) ? "<>" : "[]";
         result += "_[" + (from) + ", " + (to) + "]";
         result += " ( " + (subFml.subFml.toString()) + " )";
 
@@ -125,6 +126,22 @@ public class TemporalSub<I> extends AbstractTemporalLogic<I> {
         List<TemporalLogic<I>> result = new ArrayList<>();
         result.addAll(subFml.getAllConjunctions());
         return result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return TemporalSub.class;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Arrays.asList(subFml, from, to);
     }
 
     static class STLSub extends TemporalSub<List<Double>> implements STLCost {

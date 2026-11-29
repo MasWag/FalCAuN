@@ -4,6 +4,7 @@ import lombok.Getter;
 import net.maswag.falcaun.temporal.TemporalLogic.IOType;
 
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -50,18 +51,60 @@ public abstract class AbstractTemporalLogic<I> implements TemporalLogic<I> {
     @Getter
     IOType iOType;
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Formulas are equal if and only if they have the same {@link #structuralKind()} and equal
+     * {@link #structuralFields()}. This is syntactic equality, not logical equivalence: e.g., {@code p && q} and
+     * {@code q && p} are different. The STL/LTL-specific subclasses do not take part in equality, e.g., a generic
+     * {@link TemporalGlobally} equals an {@code STLGlobally} with an equal operand. Derived state, caches, and the
+     * abstraction configuration (e.g., the mappers of {@link STLAbstractAtomic}) are ignored, so a cache depending on
+     * the configuration must include it in its key separately.</p>
+     */
     @Override
-    public boolean equals(Object o) {
+    public final boolean equals(Object o) {
         if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (!(o instanceof AbstractTemporalLogic)) return false;
+        AbstractTemporalLogic<?> that = (AbstractTemporalLogic<?>) o;
 
-        return this.hashCode() == o.hashCode();
+        return this.structuralKind() == that.structuralKind()
+                && this.structuralFields().equals(that.structuralFields());
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The hash code is deterministic across executions.</p>
+     */
     @Override
-    public int hashCode() {
-        // Hash code is implemented based on the string representation.
-        return this.toString().hashCode();
+    public final int hashCode() {
+        return 31 * this.structuralKind().getName().hashCode() + this.structuralFields().hashCode();
+    }
+
+    /**
+     * Returns the class representing the operator of this formula, shared by its STL/LTL-specific subclasses.
+     *
+     * @return the class representing the operator of this formula, e.g., {@code TemporalGlobally.class}
+     */
+    protected abstract Class<?> structuralKind();
+
+    /**
+     * Returns the syntactic fields of this formula, e.g., the operands and the bounds of a bounded temporal operator.
+     * Derived state, caches, and the abstraction configuration must not be included. Each element must have a
+     * deterministic hash code, e.g., an enum constant must be represented by its {@link Enum#name()}.
+     *
+     * @return the syntactic fields of this formula in a fixed order
+     */
+    protected abstract List<Object> structuralFields();
+
+    /**
+     * Wraps the given string with parentheses.
+     *
+     * @param s the string to wrap
+     * @return {@code "( " + s + " )"}
+     */
+    static String parenthesize(String s) {
+        return "( " + s + " )";
     }
 
     /**

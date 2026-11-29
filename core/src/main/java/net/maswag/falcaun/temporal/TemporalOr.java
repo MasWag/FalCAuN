@@ -1,7 +1,7 @@
 package net.maswag.falcaun.temporal;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,14 +24,14 @@ public class TemporalOr<I> extends AbstractTemporalLogic<I> {
     private final List<TemporalLogic<I>> subFmls;
 
     public TemporalOr(TemporalLogic<I> subFml1, TemporalLogic<I> subFml2) {
-        this.subFmls = Arrays.asList(subFml1, subFml2);
+        this.subFmls = List.of(subFml1, subFml2);
         this.nonTemporal = subFml1.isNonTemporal() && subFml2.isNonTemporal();
         this.iOType = subFml1.getIOType().merge(subFml2.getIOType());
         this.initialized = subFml1.isInitialized() && subFml2.isInitialized();
     }
 
     public TemporalOr(List<TemporalLogic<I>> subFmls) {
-        this.subFmls = subFmls;
+        this.subFmls = List.copyOf(subFmls);
         this.nonTemporal = subFmls.stream().map(TemporalLogic::isNonTemporal).reduce((a, b) -> a && b).orElse(false);
         this.iOType = subFmls.stream().map(TemporalLogic::getIOType).reduce(TemporalLogic.IOType::merge).orElse(null);
         this.initialized = subFmls.stream().map(TemporalLogic::isInitialized).reduce((a, b) -> a && b).orElse(false);
@@ -51,7 +51,7 @@ public class TemporalOr<I> extends AbstractTemporalLogic<I> {
      */
     @Override
     public String toString() {
-        return subFmls.stream().map(TemporalLogic<I>::toString).collect(Collectors.joining(" || "));
+        return subFmls.stream().map(TemporalLogic<I>::toString).map(AbstractTemporalLogic::parenthesize).collect(Collectors.joining(" || "));
     }
 
     /**
@@ -138,6 +138,22 @@ public class TemporalOr<I> extends AbstractTemporalLogic<I> {
             result.addAll(subFml.getAllConjunctions());
         }
         return result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return TemporalOr.class;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Collections.singletonList(subFmls);
     }
 
     static class STLOr extends TemporalOr<List<Double>> implements STLCost {

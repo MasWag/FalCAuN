@@ -95,6 +95,14 @@ public class TemporalEventually<I> extends TemporalOp<I> {
         return subFml.getAllConjunctions();
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return TemporalEventually.class;
+    }
+
     static class STLEventually extends TemporalEventually<List<Double>> implements STLCost {
         STLEventually(STLCost subFml) {
             super(subFml);

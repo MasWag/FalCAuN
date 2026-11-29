@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import lombok.Getter;
 import net.maswag.falcaun.signal.IOSignal;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,7 +63,7 @@ public class TemporalUntil<I> extends AbstractTemporalLogic<I> {
      */
     @Override
     public String toString() {
-        return this.left + " U " + this.right;
+        return parenthesize(this.left.toString()) + " U " + parenthesize(this.right.toString());
     }
 
     /**
@@ -123,6 +124,22 @@ public class TemporalUntil<I> extends AbstractTemporalLogic<I> {
         result.addAll(left.getAllConjunctions());
         result.addAll(right.getAllConjunctions());
         return result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return TemporalUntil.class;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Arrays.asList(left, right);
     }
 
     static class STLUntil extends TemporalUntil<List<Double>> implements STLCost {

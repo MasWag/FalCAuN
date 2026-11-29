@@ -1,6 +1,7 @@
 package net.maswag.falcaun.temporal;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +76,22 @@ public class TemporalConst<I> extends AbstractTemporalLogic<I>{
     public List<TemporalLogic<I>> getAllConjunctions(){
         return new ArrayList<>();
     }
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return TemporalConst.class;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Collections.singletonList(condition);
+    }
+
     static class STLConst extends TemporalConst<List<Double>> implements STLCost {
         STLConst(boolean b) {
             super(b);

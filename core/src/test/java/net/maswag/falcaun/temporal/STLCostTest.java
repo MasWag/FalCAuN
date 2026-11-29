@@ -30,8 +30,8 @@ class STLCostTest {
     @BeforeEach
     void setUp() {
         concreteExpected = Arrays.asList(
-                "[] ( output(0) <= 120.000000 )",
-                "[] ( ( output(2) == 3.000000 ) -> ( output(0) > 20.000000 ) )"
+                "[] ( output(0) <= 120.0 )",
+                "[] ( ( output(2) == 3.0 ) -> ( output(0) > 20.0 ) )"
         );
         abstractExpected = Arrays.asList(
                 "[] ( ( output == \"aaa\" ) || ( output == \"aac\" ) || ( output == \"bab\" ) || ( output == \"aab\" ) || ( output == \"baa\" ) || ( output == \"bac\" ) )",
@@ -82,8 +82,9 @@ class STLCostTest {
         List<STLCost> formulas = new ArrayList<>();
         formulas.add(factory.parse("[] ( output(0) <= 120.000000 )"));
         formulas.add(factory.parse("[] ( output(0) <= 120.000000 )"));
-        // STL Formulas are considered the same if they have the same string representation
+        // STL formulas are equal if they have the same syntactic structure
         assertEquals(formulas.get(0), formulas.get(1));
+        assertEquals(formulas.get(0).hashCode(), formulas.get(1).hashCode());
     }
 
     @Nested

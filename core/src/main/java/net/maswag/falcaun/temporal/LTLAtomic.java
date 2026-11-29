@@ -1,12 +1,14 @@
 package net.maswag.falcaun.temporal;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import net.maswag.falcaun.signal.IOSignal;
 import net.maswag.falcaun.temporal.TemporalLogic.IOType;
@@ -101,9 +103,52 @@ public class LTLAtomic extends AbstractTemporalLogic<String> implements Temporal
         return String.join(" && ", result);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String toString() {
-        return this.toAbstractString();
+        List<String> result = new ArrayList<>();
+        inputString.ifPresent(s -> result.add("input == " + formatSymbol(s)));
+        outputString.ifPresent(s -> result.add("output == " + formatSymbol(s)));
+        if (result.size() == 1) {
+            return result.get(0);
+        } else {
+            return parenthesize(String.join(" && ", result));
+        }
+    }
+
+    private static final Pattern IDENTIFIER = Pattern.compile("[a-zA-Z][a-zA-Z0-9]*");
+    /**
+     * The keywords of the LTL grammar that match {@link #IDENTIFIER} but are not lexed as identifiers.
+     */
+    private static final Set<String> KEYWORDS = Set.of("input", "output", "G", "alw", "F", "ev", "U", "R", "X");
+
+    /**
+     * @param symbol the symbol to print
+     * @return {@code symbol} itself if it is an identifier in the LTL grammar, otherwise a quoted string
+     */
+    static String formatSymbol(String symbol) {
+        if (IDENTIFIER.matcher(symbol).matches() && !KEYWORDS.contains(symbol)) {
+            return symbol;
+        }
+        return "\"" + symbol.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return LTLAtomic.class;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Arrays.asList(inputString, outputString);
     }
 
     @Override

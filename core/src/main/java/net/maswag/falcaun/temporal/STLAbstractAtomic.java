@@ -1,11 +1,15 @@
 package net.maswag.falcaun.temporal;
 
+import java.math.BigDecimal;
+
 import static java.lang.Math.abs;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -25,9 +29,9 @@ import net.maswag.falcaun.annotation.Sorted;
  * @author Masaki Waga {@literal <masakiwaga@gmail.com>}
  */
 abstract public class STLAbstractAtomic extends AbstractTemporalLogic<List<Double>> implements TemporalLogic.STLCost {
-    protected Operation op;
-    protected int sigIndex;
-    protected double comparator;
+    protected final Operation op;
+    protected final int sigIndex;
+    protected final double comparator;
     protected Set<String> allAPs;
 
     /**
@@ -89,20 +93,55 @@ abstract public class STLAbstractAtomic extends AbstractTemporalLogic<List<Doubl
 
     /**
      * {@inheritDoc}
+     *
      */
     @Override
     public String toString() {
         switch (op) {
             case LE:
-                return String.format("%s(%d) <= %f", getSignalName(), sigIndex, comparator);
+                return String.format(Locale.ROOT, "%s(%d) <= %s", getSignalName(), sigIndex, formatThreshold(comparator));
             case EQ:
-                return String.format("%s(%d) == %f", getSignalName(), sigIndex, comparator);
+                return String.format(Locale.ROOT, "%s(%d) == %s", getSignalName(), sigIndex, formatThreshold(comparator));
             case GT:
-                return String.format("%s(%d) > %f", getSignalName(), sigIndex, comparator);
+                return String.format(Locale.ROOT, "%s(%d) > %s", getSignalName(), sigIndex, formatThreshold(comparator));
             case NE:
-                return String.format("%s(%d) != %f", getSignalName(), sigIndex, comparator);
+                return String.format(Locale.ROOT, "%s(%d) != %s", getSignalName(), sigIndex, formatThreshold(comparator));
         }
         return null;
+    }
+
+    /**
+     * Returns the string representation of a threshold without loss of precision and without the exponent notation,
+     * which the STL grammar does not support. Non-finite values cannot be parsed.
+     *
+     * @param value the threshold to print
+     * @return the string representation of {@code value}
+     */
+    static String formatThreshold(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            return Double.toString(value);
+        }
+        if (value == 0.0) {
+            // BigDecimal does not have negative zero.
+            return Double.toString(value);
+        }
+        return new BigDecimal(Double.toString(value)).toPlainString();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return STLAbstractAtomic.class;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Arrays.asList(iOType == null ? null : iOType.name(), op.name(), sigIndex, comparator);
     }
 
     /**

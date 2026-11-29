@@ -1,11 +1,13 @@
 package net.maswag.falcaun.temporal;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 
 import net.maswag.falcaun.signal.IOSignal;
 
 public abstract class TemporalOp<I> extends AbstractTemporalLogic<I> {
-    TemporalLogic<I> subFml;
+    final TemporalLogic<I> subFml;
 
     TemporalOp(TemporalLogic<I> subFml) {
         this.subFml = subFml;
@@ -46,5 +48,13 @@ public abstract class TemporalOp<I> extends AbstractTemporalLogic<I> {
     @Override
     public Set<String> getAllAPs() {
         return subFml.getAllAPs();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Collections.singletonList(subFml);
     }
 }

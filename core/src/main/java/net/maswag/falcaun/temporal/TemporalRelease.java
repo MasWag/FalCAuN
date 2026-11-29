@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import lombok.Getter;
 import net.maswag.falcaun.signal.IOSignal;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -63,7 +64,7 @@ public class TemporalRelease<I> extends AbstractTemporalLogic<I> {
      */
     @Override
     public String toString() {
-        return this.left + " R " + this.right;
+        return parenthesize(this.left.toString()) + " R " + parenthesize(this.right.toString());
     }
 
     /**
@@ -124,6 +125,22 @@ public class TemporalRelease<I> extends AbstractTemporalLogic<I> {
         result.addAll(left.getAllConjunctions());
         result.addAll(right.getAllConjunctions());
         return result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return TemporalRelease.class;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Arrays.asList(left, right);
     }
 
     static class STLRelease extends TemporalRelease<List<Double>> implements STLCost {

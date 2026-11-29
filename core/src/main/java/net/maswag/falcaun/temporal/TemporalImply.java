@@ -117,6 +117,22 @@ public class TemporalImply<I> extends AbstractTemporalLogic<I> {
         return Arrays.asList(new TemporalNot<>(subFml1), subFml2);
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected Class<?> structuralKind() {
+        return TemporalImply.class;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected List<Object> structuralFields() {
+        return Arrays.asList(subFml1, subFml2);
+    }
+
     public static class STLImply extends TemporalImply<List<Double>> implements STLCost {
         public STLImply(STLCost subFml1, STLCost subFml2) {
             super(subFml1, subFml2);
