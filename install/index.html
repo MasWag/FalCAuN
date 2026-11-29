@@ -412,6 +412,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#about-the-matlab-engine-api-for-java" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        About the MATLAB Engine API for Java
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -764,6 +775,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#about-the-matlab-engine-api-for-java" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        About the MATLAB Engine API for Java
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -946,25 +968,39 @@
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>mvn<span class="w"> </span>clean<span class="w"> </span>--projects<span class="w"> </span>matlab
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>mvn<span class="w"> </span>install
 </span></code></pre></div>
+<h3 id="about-the-matlab-engine-api-for-java">About the MATLAB Engine API for Java</h3>
+<p>FalCAuN's matlab module uses the MATLAB Engine API for Java (<code>$MATLAB_HOME/extern/engines/java/jar/engine.jar</code>). This JAR file is part of your MATLAB installation; FalCAuN does not redistribute it. You need an installation of MATLAB/Simulink with an appropriate license.</p>
+<ul>
+<li><code>mvn clean --projects matlab</code> installs <code>engine.jar</code> of <code>$MATLAB_HOME</code> into your local Maven repository as <code>com.mathworks:engine:1.1</code>. Equivalently, you can run the following.</li>
+</ul>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>mvn<span class="w"> </span>install:install-file<span class="w"> </span>-Dfile<span class="o">=</span><span class="s2">"</span><span class="nv">$MATLAB_HOME</span><span class="s2">/extern/engines/java/jar/engine.jar"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">    </span>-DgroupId<span class="o">=</span>com.mathworks<span class="w"> </span>-DartifactId<span class="o">=</span>engine<span class="w"> </span>-Dversion<span class="o">=</span><span class="m">1</span>.1<span class="w"> </span>-Dpackaging<span class="o">=</span>jar<span class="w"> </span>-DgeneratePom<span class="o">=</span><span class="nb">true</span>
+</span></code></pre></div>
+<ul>
+<li><code>FalCAuN-matlab</code> declares this dependency with Maven's <code>provided</code> scope: it is used to compile and test FalCAuN, but it is neither bundled in FalCAuN's JAR files (including <code>FalCAuN-matlab-*-jar-with-dependencies.jar</code>) nor passed to your application as a transitive dependency. An application using <code>FalCAuN-matlab</code> must supply it explicitly, e.g., <code>@file:DependsOn("com.mathworks:engine:1.1")</code> in Kotlin scripts or <code>$MATLAB_HOME/extern/engines/java/jar/engine.jar</code> in the classpath. See <a href="https://github.com/MasWag/FalCAuN/blob/master/example/java/README.md"><code>example/java/README.md</code></a> for an example with Maven.</li>
+<li>The Java classpath (<code>engine.jar</code>) and the native library path of MATLAB (<code>-Djava.library.path=$MATLAB_HOME/bin/&lt;arch&gt;</code>, where <code>&lt;arch&gt;</code> is <code>glnxa64</code>, <code>maci64</code>, or <code>maca64</code>) are separate requirements. You need both.</li>
+<li>The <code>falcaun</code> script finds <code>engine.jar</code> through <code>MATLAB_HOME</code> automatically.</li>
+</ul>
+<p>Note that the <code>provided</code> scope only controls how the JAR file is bundled and propagated. It does not by itself settle every licensing question about combining FalCAuN with proprietary software.</p>
 <h2 id="installation-of-the-python-binding-module">Installation of the python binding Module</h2>
 <p>Here, we provide the instructions to install the python binding module.</p>
 <h3 id="1-install-the-requirements_2">1. Install the Requirements</h3>
 <p>You need to install <a href="https://github.com/ninia/jep">Jep</a> in the Python environment that Maven should use. For example, create and activate a virtual environment and install Jep there.</p>
-<div class="language-sh highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>.<span class="w"> </span>venv/bin/activate
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>pip<span class="w"> </span>install<span class="w"> </span>jep
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>.<span class="w"> </span>venv/bin/activate
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>pip<span class="w"> </span>install<span class="w"> </span>jep
 </span></code></pre></div>
 <h3 id="2-set-up-the-environment-variable_1">2. Set up the environment variable</h3>
 <p>Set <code>PYTHONEXECUTABLE</code> to the absolute path of the Python executable that has Jep installed. This is required because Maven runs tests in forked JVMs, and Jep initializes Python from that executable. Do not use a relative path such as <code>./venv/bin/python</code>; use <code>$PWD/venv/bin/python</code> instead.</p>
-<div class="language-sh highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">PYTHONEXECUTABLE</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/venv/bin/python"</span>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">PYTHONEXECUTABLE</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/venv/bin/python"</span>
 </span></code></pre></div>
 <p>The Python binding tests are skipped when <code>PYTHONEXECUTABLE</code> is not set to an absolute executable path.</p>
 <h3 id="3-build-and-install-falcaun_1">3. Build and Install FalCAuN</h3>
-<div class="language-sh highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="nv">JAVA_HOME</span><span class="o">=</span>/path/to/jdk21<span class="w"> </span><span class="nv">PYTHONEXECUTABLE</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/venv/bin/python"</span><span class="w"> </span>mvn<span class="w"> </span>install<span class="w"> </span>--also-make<span class="w"> </span>--projects<span class="w"> </span>python
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nv">JAVA_HOME</span><span class="o">=</span>/path/to/jdk21<span class="w"> </span><span class="nv">PYTHONEXECUTABLE</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/venv/bin/python"</span><span class="w"> </span>mvn<span class="w"> </span>install<span class="w"> </span>--also-make<span class="w"> </span>--projects<span class="w"> </span>python
 </span></code></pre></div>
 <p>If the tests fail with <code>UnsatisfiedLinkError: no jep in java.library.path</code>, pass the directory containing the native library of Jep to <code>java.library.path</code> explicitly. On Linux, you can instead add the directory to <code>LD_LIBRARY_PATH</code>. On macOS, this is necessary because <code>DYLD_LIBRARY_PATH</code> is removed when Maven starts.</p>
-<div class="language-sh highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nv">JEP_PATH</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>venv/bin/python<span class="w"> </span>-c<span class="w"> </span><span class="s1">'import sysconfig; print(sysconfig.get_paths()["purelib"])'</span><span class="k">)</span><span class="s2">/jep"</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="nv">JAVA_HOME</span><span class="o">=</span>/path/to/jdk21<span class="w"> </span><span class="nv">PYTHONEXECUTABLE</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/venv/bin/python"</span><span class="w"> </span>mvn<span class="w"> </span>install<span class="w"> </span>--also-make<span class="w"> </span>--projects<span class="w"> </span>python<span class="w"> </span>-DargLine<span class="o">=</span><span class="s2">"-Djava.library.path=</span><span class="nv">$JEP_PATH</span><span class="s2">"</span>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nv">JEP_PATH</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>venv/bin/python<span class="w"> </span>-c<span class="w"> </span><span class="s1">'import sysconfig; print(sysconfig.get_paths()["purelib"])'</span><span class="k">)</span><span class="s2">/jep"</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="nv">JAVA_HOME</span><span class="o">=</span>/path/to/jdk21<span class="w"> </span><span class="nv">PYTHONEXECUTABLE</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/venv/bin/python"</span><span class="w"> </span>mvn<span class="w"> </span>install<span class="w"> </span>--also-make<span class="w"> </span>--projects<span class="w"> </span>python<span class="w"> </span>-DargLine<span class="o">=</span><span class="s2">"-Djava.library.path=</span><span class="nv">$JEP_PATH</span><span class="s2">"</span>
 </span></code></pre></div>
 <h2 id="installation-of-ltsmin-310-on-macos-with-arm-processors">Installation of LTSMin 3.1.0 on macOS with ARM processors</h2>
 <p>FalCAuN works on macOS with ARM processors, but the setup of LTSMin is a bit tricky because it only supports x86_64. One can still run LTSMin using Rosetta and libtool for x86_64. You can also build and install LTSMin using Homebrew (for x86_64) by <code>brew install maswag/scientific/ltsmin-beta</code>.</p>
