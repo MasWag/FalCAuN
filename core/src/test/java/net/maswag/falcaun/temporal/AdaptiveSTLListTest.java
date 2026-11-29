@@ -1,5 +1,7 @@
 package net.maswag.falcaun.temporal;
 
+import net.automatalib.word.Word;
+import net.maswag.falcaun.signal.IODiscreteSignal;
 import org.junit.jupiter.api.Test;
 
 import net.maswag.falcaun.temporal.TemporalLogic.STLCost;
@@ -8,15 +10,120 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.collection.IsIterableContainingInAnyOrder.containsInAnyOrder;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 class AdaptiveSTLListTest {
     List<STLCost> stlList;
     AdaptiveSTLList<List<Double>> adaptiveSTLList;
     int timeWindow = 30;
+
+    @Test
+    void strengtheningConjunctionRetainsTrailingPredicate() {
+        STLFactory factory = new STLFactory();
+        var p = factory.parse("output(0) > 0");
+        var q = factory.parse("output(1) > 0");
+        var r = factory.parse("output(2) > 0");
+        var s = factory.parse("output(3) > 0");
+        var target = new TemporalAnd<>(List.of(new TemporalOr<>(p, q), r, s));
+        var updater = new AdaptiveSTLList<>(target);
+        var candidate = updater.getSTLProperties().get(0);
+
+        assertEquals(new TemporalAnd<>(List.of(new TemporalAnd<>(p, q), r, s)), candidate);
+        for (int assignment = 0; assignment < 16; assignment++) {
+            List<Double> output = new ArrayList<>();
+            for (int bit = 0; bit < 4; bit++) {
+                output.add((assignment & (1 << bit)) == 0 ? -1.0 : 1.0);
+            }
+            var signal = new IODiscreteSignal<>(Word.fromLetter(List.of(0.0)), Word.fromLetter(output));
+            double originalRobustness = target.getRoSI(signal).getRobustness();
+            double candidateRobustness = candidate.getRoSI(signal).getRobustness();
+            assertTrue(candidateRobustness <= originalRobustness, "Output assignment " + output);
+        }
+    }
+
+    @Test
+    void strengthensEveryOperandOfNaryBooleanFormulasInOrder() {
+        STLFactory factory = new STLFactory();
+        var p = factory.parse("output(0) > 0");
+        var q = factory.parse("output(1) > 0");
+        var r = factory.parse("output(2) > 0");
+        var s = factory.parse("output(3) > 0");
+        var t = factory.parse("output(4) > 0");
+        var u = factory.parse("output(5) > 0");
+        var first = new TemporalGlobally<>(new TemporalOr<>(p, q));
+        var middle = new TemporalGlobally<>(new TemporalOr<>(r, s));
+        var last = new TemporalGlobally<>(new TemporalOr<>(t, u));
+        var strongerFirst = new TemporalGlobally<>(new TemporalAnd<>(p, q));
+        var strongerMiddle = new TemporalGlobally<>(new TemporalAnd<>(r, s));
+        var strongerLast = new TemporalGlobally<>(new TemporalAnd<>(t, u));
+        var conjunction = new TemporalAnd<>(List.of(first, middle, last));
+
+        assertSyntacticCandidates(conjunction, List.of(
+                new TemporalAnd<>(List.of(strongerFirst, middle, last)),
+                new TemporalAnd<>(List.of(first, strongerMiddle, last)),
+                new TemporalAnd<>(List.of(first, middle, strongerLast))));
+        assertSyntacticCandidates(new TemporalOr<>(List.of(first, middle, last)), List.of(
+                conjunction,
+                new TemporalOr<>(List.of(strongerFirst, middle, last)),
+                new TemporalOr<>(List.of(first, strongerMiddle, last)),
+                new TemporalOr<>(List.of(first, middle, strongerLast))));
+    }
+
+    private void assertSyntacticCandidates(TemporalLogic<List<Double>> target,
+                                           List<TemporalLogic<List<Double>>> expected) {
+        var updater = new AdaptiveSTLList<>(target);
+        for (int i = 0; i < expected.size(); i++) {
+            var candidate = expected.get(i);
+            assertEquals(i == 0 ? List.of(candidate, target) : List.of(target, candidate),
+                    updater.getSTLProperties());
+            updater.notifyFalsifiedProperty(Collections.singletonList(i == 0 ? 0 : 1));
+        }
+        assertEquals(List.of(target), updater.getSTLProperties());
+    }
+
+    @Test
+    void strengthensIntervalsInEveryOperandOfNaryBooleanFormulas() {
+        assertIntervalCandidates(TemporalAnd::new);
+        assertIntervalCandidates(TemporalOr::new);
+    }
+
+    private void assertIntervalCandidates(
+            Function<List<TemporalLogic<List<Double>>>, TemporalLogic<List<Double>>> booleanNode) {
+        STLFactory factory = new STLFactory();
+        var p = new TemporalGlobally<>(factory.parse("output(0) > 0"));
+        var q = new TemporalGlobally<>(factory.parse("output(1) > 0"));
+        var r = new TemporalGlobally<>(factory.parse("output(2) > 0"));
+        var first = new TemporalSub<>(p, 0, 4);
+        var middle = new TemporalSub<>(q, 0, 4);
+        var last = new TemporalSub<>(r, 0, 4);
+        var target = new TemporalGlobally<>(booleanNode.apply(List.of(first, middle, last)));
+        var updater = new AdaptiveSTLList<>(List.of(target), timeWindow);
+        var properties = updater.getSTLProperties();
+
+        assertEquals(List.of(
+                new TemporalGlobally<>(booleanNode.apply(List.of(p, middle, last))),
+                new TemporalGlobally<>(booleanNode.apply(List.of(first, q, last))),
+                new TemporalGlobally<>(booleanNode.apply(List.of(first, middle, r)))),
+                properties.subList(0, 3));
+
+        var expected = new ArrayList<>(properties);
+        expected.remove(2);
+        expected.add(new TemporalGlobally<>(booleanNode.apply(List.of(first, middle, new TemporalSub<>(r, 0, 17)))));
+        updater.notifyFalsifiedProperty(Collections.singletonList(2));
+        assertEquals(expected, updater.getSTLProperties());
+    }
+
+    @Test
+    void emptyDisjunctionHasNoStrengthenedCandidate() {
+        var target = new TemporalOr<List<Double>>(List.of());
+
+        assertSyntacticCandidates(target, List.of());
+    }
 
     @Test
     void strengthenEventually() {

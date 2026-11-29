@@ -102,18 +102,25 @@ public class AdaptiveSTLList<I> extends AbstractAdaptiveSTLUpdater<I> {
         if (stl instanceof TemporalOr) {
             List<TemporalLogic<I>> subFmls = ((TemporalOr<I>) stl).getSubFmls();
             List<TemporalLogic<I>> ret = new ArrayList<>();
-            ret.add(new TemporalAnd<>(subFmls.get(0), subFmls.get(1)));
-
-            strengthenSTL(subFmls.get(0)).forEach(s -> ret.add(new TemporalOr<>(s, subFmls.get(1))));
-            strengthenSTL(subFmls.get(1)).forEach(s -> ret.add(new TemporalOr<>(subFmls.get(0), s)));
+            if (!subFmls.isEmpty()) {
+                ret.add(new TemporalAnd<>(subFmls));
+            }
+            for (int i = 0; i < subFmls.size(); i++) {
+                for (TemporalLogic<I> strengthened : strengthenSTL(subFmls.get(i))) {
+                    ret.add(new TemporalOr<>(replaceOperand(subFmls, i, strengthened)));
+                }
+            }
             return ret;
         }
         if (stl instanceof TemporalAnd) {
             List<TemporalLogic<I>> subFmls = ((TemporalAnd<I>) stl).getSubFormulas();
             List<TemporalLogic<I>> ret = new ArrayList<>();
 
-            strengthenSTL(subFmls.get(0)).forEach(s -> ret.add(new TemporalAnd<>(s, subFmls.get(1))));
-            strengthenSTL(subFmls.get(1)).forEach(s -> ret.add(new TemporalAnd<>(subFmls.get(0), s)));
+            for (int i = 0; i < subFmls.size(); i++) {
+                for (TemporalLogic<I> strengthened : strengthenSTL(subFmls.get(i))) {
+                    ret.add(new TemporalAnd<>(replaceOperand(subFmls, i, strengthened)));
+                }
+            }
             return ret;
         }
         if (stl instanceof TemporalGlobally) {
@@ -143,6 +150,11 @@ public class AdaptiveSTLList<I> extends AbstractAdaptiveSTLUpdater<I> {
         return Collections.emptyList();
     }
 
+    private List<TemporalLogic<I>> replaceOperand(List<TemporalLogic<I>> operands, int index, TemporalLogic<I> replacement) {
+        List<TemporalLogic<I>> result = new ArrayList<>(operands);
+        result.set(index, replacement);
+        return result;
+    }
 
     /**
      * Notify that subset of this.getLTLProperties are falsified by the currently learned model.
@@ -249,16 +261,22 @@ public class AdaptiveSTLList<I> extends AbstractAdaptiveSTLUpdater<I> {
             List<TemporalLogic<I>> subFmls = ((TemporalOr<I>) stl).getSubFmls();
             List<IntervalTL<I>> ret = new ArrayList<>();
 
-            ret.addAll(findIntervalSTL(subFmls.get(0), (s) -> frame.apply(new TemporalOr<>(s, subFmls.get(1)))));
-            ret.addAll(findIntervalSTL(subFmls.get(1), (s) -> frame.apply(new TemporalOr<>(subFmls.get(0), s))));
+            for (int i = 0; i < subFmls.size(); i++) {
+                int index = i;
+                ret.addAll(findIntervalSTL(subFmls.get(index),
+                        s -> frame.apply(new TemporalOr<>(replaceOperand(subFmls, index, s)))));
+            }
             return ret;
         }
         if (stl instanceof TemporalAnd) {
             List<TemporalLogic<I>> subFmls = ((TemporalAnd<I>) stl).getSubFormulas();
             List<IntervalTL<I>> ret = new ArrayList<>();
 
-            ret.addAll(findIntervalSTL(subFmls.get(0), (s) -> frame.apply(new TemporalAnd<>(s, subFmls.get(1)))));
-            ret.addAll(findIntervalSTL(subFmls.get(1), (s) -> frame.apply(new TemporalAnd<>(subFmls.get(0), s))));
+            for (int i = 0; i < subFmls.size(); i++) {
+                int index = i;
+                ret.addAll(findIntervalSTL(subFmls.get(index),
+                        s -> frame.apply(new TemporalAnd<>(replaceOperand(subFmls, index, s)))));
+            }
             return ret;
         }
         if (stl instanceof TemporalGlobally) {
