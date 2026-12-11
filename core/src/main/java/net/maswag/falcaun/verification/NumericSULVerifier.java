@@ -9,6 +9,7 @@ import net.maswag.falcaun.NumericSUL;
 import net.maswag.falcaun.abstraction.SignalDiscretizer;
 import net.maswag.falcaun.oracle.EvaluationCountable;
 import net.maswag.falcaun.oracle.GAEQOracle;
+import net.maswag.falcaun.oracle.GAKind;
 import net.maswag.falcaun.oracle.GASelectionKind;
 import net.maswag.falcaun.oracle.HillClimbingEQOracle;
 import net.maswag.falcaun.oracle.MutateSelectEQOracle;
@@ -226,8 +227,51 @@ public class NumericSULVerifier implements AutoCloseable {
                        double crossoverProb,
                        double mutationProbability, // e.g., 1.0 / length
                        MealyPropertyOracle<String, String, String> ltlOracle) {
+        this.addGAEQOracle(costFunc, length, maxTests, selectionKind, generationSize, crossoverProb,
+                mutationProbability, ltlOracle, GAKind.STEADY_STATE);
+    }
+
+    /**
+     * add a Genetic algorithm-based equivalence oracle with the given kind of the genetic algorithm
+     *
+     * @param kind the kind of the genetic algorithm. With {@link GAKind#GENERATIONAL}, each generation is executed
+     *             in parallel if the parallelism is set by {@link #setParallelism(int)}.
+     * @see #addGAEQOracle(Function, int, int, GASelectionKind, int, double, double, MealyPropertyOracle)
+     */
+    public void addGAEQOracle(Function<IOSignal<List<Double>>, Double> costFunc,
+                              int length,
+                              int maxTests,
+                              GASelectionKind selectionKind,
+                              int generationSize,
+                              double crossoverProb,
+                              double mutationProbability,
+                              MealyPropertyOracle<String, String, String> ltlOracle,
+                              GAKind kind) {
         this.addRobustnessEqOracle(costFunc, oracle ->
-                new GAEQOracle(oracle, length, maxTests, selectionKind, generationSize, crossoverProb, mutationProbability, ltlOracle));
+                new GAEQOracle(oracle, length, maxTests, selectionKind, generationSize, crossoverProb, mutationProbability, ltlOracle, kind));
+    }
+
+    /**
+     * Sets the number of the SUL executions in parallel.
+     * <p>
+     * If the SUL can be forked ({@link NumericSUL#canFork()}), the independent executions requested by the learner
+     * (batches of membership queries), the property oracles, and the equivalence oracles are run in parallel on
+     * {@code parallelism} forks of the SUL. For a deterministic SUL, the verification result is the same as the
+     * sequential one; only some speculative executions may be added. It must be called before adding the
+     * equivalence oracles, which batch their test words by this number.
+     *
+     * @param parallelism the number of the SUL executions in parallel; 1 (the default) for the sequential execution
+     */
+    public void setParallelism(int parallelism) {
+        this.memOracle.setParallelism(parallelism);
+        this.verifier.setEqBatchSize(parallelism);
+    }
+
+    /**
+     * @return the number of the SUL executions in parallel
+     */
+    public int getParallelism() {
+        return this.memOracle.getParallelism();
     }
 
     /**
@@ -338,6 +382,13 @@ public class NumericSULVerifier implements AutoCloseable {
         }
     }
 
+    public void addGAEQOracleAll(int length, int maxTest, GASelectionKind selectionKind, int populationSize, double crossoverProb, double mutationProb, GAKind kind) {
+        for (int i = 0; i < this.getProperties().size(); i++) {
+            this.addGAEQOracle(this.getProperties().getSTLProperties().get(i),
+                    length, maxTest, selectionKind, populationSize, crossoverProb, mutationProb, this.getProperties().list().get(i), kind);
+        }
+    }
+
     public void addGAEQOracleAll(int length, int maxTest, GASelectionKind selectionKind, int populationSize, double crossoverProb, double mutationProb) {
         for (int i = 0; i < this.getProperties().size(); i++) {
             this.addGAEQOracle(this.getProperties().getSTLProperties().get(i),
@@ -346,11 +397,18 @@ public class NumericSULVerifier implements AutoCloseable {
     }
 
     /**
-     * Close the SUL, e.g., the MATLAB engine or the Python interpreter.
+     * {@inheritDoc}
+     * <p>
+     * The forks of the SUL ({@link #setParallelism(int)}) and the SUL itself, e.g., the MATLAB engine or the Python
+     * interpreter, are closed.
      */
     @Override
     public void close() throws Exception {
-        this.sul.close();
+        try {
+            this.memOracle.close();
+        } finally {
+            this.sul.close();
+        }
     }
 
     /**

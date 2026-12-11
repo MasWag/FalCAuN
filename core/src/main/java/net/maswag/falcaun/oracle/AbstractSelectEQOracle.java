@@ -205,7 +205,17 @@ public abstract class AbstractSelectEQOracle implements EquivalenceOracle.MealyE
             SortedSetMultimap<Double, Word<String>> map = TreeMultimap.create(Comparator.comparingDouble(Double::doubleValue), Comparator.comparingInt(Word::size));
 
             // Evaluate the current samples
-            for (Word<String> sample : currentSamples) {
+            final int parallelism = memOracle.getParallelism();
+            for (int i = 0; i < currentSamples.size(); i++) {
+                if (parallelism > 1 && i % parallelism == 0) {
+                    // Execute the next samples in parallel, within the remaining budget of the tests. The evaluation
+                    // below is unchanged: the prefetched samples are answered from the cache.
+                    int end = Math.min(currentSamples.size(), i + Math.min(parallelism, maxTests - testSize));
+                    int oldCount = memOracle.getEvaluateCount();
+                    memOracle.prefetch(currentSamples.subList(i, end));
+                    evaluateCount += memOracle.getEvaluateCount() - oldCount;
+                }
+                Word<String> sample = currentSamples.get(i);
                 DefaultQuery<String, Word<String>> query = new DefaultQuery<>(sample);
                 int oldCount = memOracle.getEvaluateCount();
                 Double result = memOracle.processQueryWithCost(query);

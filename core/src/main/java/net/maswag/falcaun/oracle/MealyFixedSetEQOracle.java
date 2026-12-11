@@ -40,6 +40,18 @@ public class MealyFixedSetEQOracle extends AbstractTestWordEQOracle<MealyMachine
         super(memOracle);
     }
 
+    /**
+     * Constructs an oracle passing the samples to the membership oracle in batches, e.g., to execute them in
+     * parallel ({@link NumericMembershipOracle#setParallelism(int)}). The counterexample is still the first one in
+     * the order of the samples, but the samples in the same batch after it are also evaluated.
+     *
+     * @param memOracle the membership oracle used to test the equivalence.
+     * @param batchSize the number of the samples passed to the membership oracle at once; 1 for no batching
+     */
+    public MealyFixedSetEQOracle(MembershipOracle.MealyMembershipOracle<String, String> memOracle, int batchSize) {
+        super(memOracle, batchSize);
+    }
+
     public void add(Word<String> sample) {
         fixedSamples.add(sample);
     }

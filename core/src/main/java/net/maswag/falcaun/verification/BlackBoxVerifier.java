@@ -95,6 +95,11 @@ public class BlackBoxVerifier<I> {
      * The timeout value in seconds used for equivalence oracle operations.
      */
     private Long timeout = null;
+    /**
+     * The number of the test words passed to the membership oracle at once by the equivalence oracles constructed by
+     * this verifier, e.g., {@link #addCornerCaseEQOracle(int, int)}.
+     */
+    private int eqBatchSize = 1;
 
     /**
      * @param memOracle     The membership oracle
@@ -153,7 +158,7 @@ public class BlackBoxVerifier<I> {
      */
     public EvaluationCountable.MealyEquivalenceOracle<String, String> addCornerCaseEQOracle(int length, int minStep) {
         MealyFixedSetEQOracle cornerCaseEqOracle =
-                new MealyFixedSetEQOracle(this.memOracle);
+                new MealyFixedSetEQOracle(this.memOracle, eqBatchSize);
         int step = length;
         while (step >= minStep) {
             List<Word<String>> cornerCase = new ArrayList<>();
@@ -195,6 +200,20 @@ public class BlackBoxVerifier<I> {
      */
     public void setTimeout(long timeout) {
         this.timeout = timeout;
+    }
+
+    /**
+     * Sets the number of the test words passed to the membership oracle at once by the equivalence oracles added
+     * later, e.g., to execute them in parallel.
+     *
+     * @param eqBatchSize the batch size; 1 (the default) for no batching
+     * @throws IllegalArgumentException if {@code eqBatchSize < 1}
+     */
+    public void setEqBatchSize(int eqBatchSize) {
+        if (eqBatchSize < 1) {
+            throw new IllegalArgumentException("The batch size must be positive: " + eqBatchSize);
+        }
+        this.eqBatchSize = eqBatchSize;
     }
 
     /**
