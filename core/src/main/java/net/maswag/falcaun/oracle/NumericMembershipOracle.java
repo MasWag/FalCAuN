@@ -2,6 +2,7 @@ package net.maswag.falcaun.oracle;
 
 import de.learnlib.exception.SULException;
 import de.learnlib.oracle.MembershipOracle;
+import de.learnlib.oracle.ParallelOracle;
 import de.learnlib.query.Query;
 import net.automatalib.incremental.mealy.tree.IncrementalMealyTreeBuilder;
 import net.automatalib.word.Word;
@@ -14,6 +15,7 @@ import net.maswag.falcaun.signal.IOSignal;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
@@ -38,14 +40,33 @@ import java.util.function.Function;
  * <p>
  * Computing the robustness values only for the requesting oracle and the later ones keeps the computation cost of the
  * robustness values the same as the previous implementation sharing the observations among the cost oracles.
+ * <p>
+ * <b>Parallel execution.</b> If the parallelism is set to {@code k > 1} by {@link #setParallelism(int)} and the SUL can
+ * be forked ({@link NumericSUL#canFork()}), the cache misses of a batch of queries ({@link #processQueries}) and the
+ * words prefetched by a {@link RobustnessOracle} are executed in parallel on {@code k} forks of the SUL, created lazily
+ * by the worker threads of a LearnLib {@link de.learnlib.oracle.parallelism.DynamicParallelOracle}. The SUL itself is
+ * used for the sequential executions. The caches are updated only by the calling thread, in the order of the batch,
+ * after the executions. Thus, for a deterministic SUL, the answers are the same as those of the sequential execution.
+ * This class owns the worker threads of the forks: {@link #shutdown()} (or {@link #close()}) closes the forks on their
+ * threads. The SUL itself is not closed.
  *
  * @author Masaki Waga {@literal <masakiwaga@gmail.com>}
  */
-public class NumericMembershipOracle implements MembershipOracle.MealyMembershipOracle<String, String> {
+public class NumericMembershipOracle implements MembershipOracle.MealyMembershipOracle<String, String>,
+        ParallelOracle<String, Word<String>>, AutoCloseable {
     private final NumericSUL sul;
     private final SignalDiscretizer discretizer;
     private final IncrementalMealyTreeBuilder<String, String> outputCache;
     private final List<RobustnessOracle> robustnessOracles = new ArrayList<>();
+    /**
+     * The number of the forks of {@link #sul} executed in parallel; 1 for the sequential execution.
+     */
+    private int parallelism = 1;
+    /**
+     * The pool of the forks of {@link #sul}, created at the first parallel execution.
+     */
+    @Nullable
+    private ForkedSULPool pool;
 
     public NumericMembershipOracle(NumericSUL sul, SignalDiscretizer discretizer) {
         this.sul = sul;
@@ -56,10 +77,171 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
     /** {@inheritDoc} */
     @Override
     public void processQueries(Collection<? extends Query<String, Word<String>>> queries) {
+        if (isParallel() && queries.size() > 1) {
+            // Execute the cache misses in parallel. The queries are then answered from the cache.
+            WordBuilder<String> output = new WordBuilder<>();
+            List<Word<String>> misses = new ArrayList<>();
+            for (Query<String, Word<String>> q : queries) {
+                if (!lookup(q.getInput(), output)) {
+                    misses.add(q.getInput());
+                }
+            }
+            List<Word<String>> maximal = maximalWords(misses);
+            if (maximal.size() > 1) {
+                executeInParallel(maximal, null);
+            }
+        }
         for (Query<String, Word<String>> q : queries) {
             WordBuilder<String> output = new WordBuilder<>(q.getInput().size());
             Word<String> abstractOutput = lookup(q.getInput(), output) ? output.toWord() : execute(q.getInput(), null);
             q.answer(abstractOutput.suffix(q.getSuffix().length()));
+        }
+    }
+
+    /**
+     * Sets the number of the SUL executions in parallel.
+     * <p>
+     * With {@code parallelism > 1}, if the SUL can be forked, independent executions are run in parallel on
+     * {@code parallelism} forks of the SUL. Otherwise, the SUL is executed sequentially. If the parallelism is changed,
+     * the existing forks are closed.
+     *
+     * @param parallelism the number of the SUL executions in parallel; 1 (the default) for the sequential execution
+     * @throws IllegalArgumentException if {@code parallelism < 1}
+     */
+    public void setParallelism(int parallelism) {
+        if (parallelism < 1) {
+            throw new IllegalArgumentException("The parallelism must be positive: " + parallelism);
+        }
+        if (parallelism != this.parallelism) {
+            shutdown();
+        }
+        this.parallelism = parallelism;
+    }
+
+    /**
+     * @return the number of the SUL executions in parallel; 1 for the sequential execution
+     */
+    public int getParallelism() {
+        return parallelism;
+    }
+
+    /**
+     * @return {@code true} if and only if the SUL is executed in parallel, i.e., the parallelism is more than one and
+     * the SUL can be forked
+     */
+    public boolean isParallel() {
+        return parallelism > 1 && sul.canFork();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The forks of the SUL are closed, each on its own thread. The SUL given to the constructor is not closed. The
+     * forks are created again if the SUL is executed in parallel later.
+     */
+    @Override
+    public void shutdown() {
+        if (pool != null) {
+            pool.shutdown();
+            pool = null;
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The forks of the SUL are closed as by {@link #shutdown()}.
+     */
+    @Override
+    public void shutdownNow() {
+        if (pool != null) {
+            pool.shutdownNow();
+            pool = null;
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * This is the same as {@link #shutdown()}.
+     */
+    @Override
+    public void close() {
+        shutdown();
+    }
+
+    /**
+     * Executes words whose robustness values for {@code requester} are not cached, in parallel. The robustness
+     * values and the abstract outputs are cached as if the words were executed by
+     * {@link RobustnessOracle#processQueryWithCost}, and the executions are counted by {@code requester}. A word that is
+     * a proper prefix of another word is not executed because its robustness value is cached by the execution of the
+     * longer word. This is a no-op unless the SUL is executed in parallel.
+     *
+     * @param words     the words to execute
+     * @param requester the oracle requesting the executions
+     */
+    void prefetch(Collection<Word<String>> words, RobustnessOracle requester) {
+        if (!isParallel()) {
+            return;
+        }
+        // The robustness values of the prefixes of an executed word are cached, too.
+        List<Word<String>> missing = maximalWords(words.stream().filter(requester::requiresExecution).toList());
+        if (missing.size() > 1) {
+            executeInParallel(missing, requester);
+        }
+    }
+
+    /**
+     * Returns the words that are not proper prefixes of other words, without duplicates, in the order of their first
+     * occurrences. The abstract outputs of the omitted words are obtained from the cache after the execution of the
+     * returned words.
+     */
+    private static List<Word<String>> maximalWords(List<Word<String>> words) {
+        List<Word<String>> unique = new ArrayList<>(new LinkedHashSet<>(words));
+        return unique.stream().filter(w -> unique.stream().noneMatch(v -> v.size() > w.size() && w.isPrefixOf(v)))
+                .toList();
+    }
+
+    /**
+     * Executes the words in parallel and records the results in the order of the words. If some executions fail, the
+     * successful executions are recorded and the failure of the first failed word in the order is thrown.
+     *
+     * @param words     the abstract input words
+     * @param requester the oracle requesting the execution, or null for membership queries
+     * @throws SULException if an execution fails
+     */
+    private void executeInParallel(List<Word<String>> words, @Nullable RobustnessOracle requester) {
+        if (words.isEmpty()) {
+            return;
+        }
+        if (pool == null) {
+            pool = new ForkedSULPool(sul, parallelism);
+        }
+        final List<Word<List<Double>>> concreteInputs = words.stream().map(discretizer::mapInput).toList();
+        final List<ForkedSULPool.Outcome> outcomes;
+        try {
+            outcomes = pool.executeAll(concreteInputs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw executionFailure(words.get(0), concreteInputs.get(0), e);
+        }
+        SULException failure = null;
+        for (int i = 0; i < words.size(); i++) {
+            ForkedSULPool.Outcome outcome = outcomes.get(i);
+            if (requester != null) {
+                requester.countEvaluation();
+            }
+            if (outcome.succeeded()) {
+                record(words.get(i), outcome.trace(), requester);
+                if (requester != null) {
+                    requester.markPrefetched(words.get(i));
+                }
+            } else if (failure == null) {
+                failure = executionFailure(words.get(i), concreteInputs.get(i), outcome.failure());
+            }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 
@@ -108,6 +290,19 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
         } catch (ExecutionException | RuntimeException e) {
             throw executionFailure(abstractInput, concreteInput, e);
         }
+        return record(abstractInput, trace, requester);
+    }
+
+    /**
+     * Records the result of an execution in the caches. This is called only by the thread using this oracle.
+     *
+     * @param abstractInput the abstract input word
+     * @param trace         the trace of the execution
+     * @param requester     the oracle requesting the execution, or null for a membership query
+     * @return the abstract output word
+     */
+    private Word<String> record(Word<String> abstractInput, IOSignal<List<Double>> trace,
+                                @Nullable RobustnessOracle requester) {
         assert trace.size() == abstractInput.size();
 
         final Word<String> abstractOutput = Word.fromList(trace.stream().map(discretizer::mapOutput).toList());
