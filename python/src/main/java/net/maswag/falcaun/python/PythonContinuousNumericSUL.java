@@ -3,7 +3,6 @@ package net.maswag.falcaun.python;
 import de.learnlib.exception.SULException;
 import de.learnlib.sul.SUL;
 import jep.JepException;
-import lombok.Getter;
 import net.automatalib.word.Word;
 import net.automatalib.word.WordBuilder;
 import net.maswag.falcaun.ContinuousNumericSUL;
@@ -20,6 +19,7 @@ import java.io.Closeable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -37,8 +37,10 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     protected final PythonModel<List<Double>, ArrayList> model;
     protected Signal inputSignal = null;
 
-    @Getter
-    private int executionCount = 0;
+    /**
+     * The number of the executions of this SUL and its forks.
+     */
+    private final AtomicInteger executionCount;
 
     /**
      * @param initScript The Python script to initialize the model. It defines a
@@ -52,6 +54,25 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
             throws JepException {
         this.model = new PythonModel<List<Double>, ArrayList>(initScript, ArrayList.class);
         this.signalStep = signalStep;
+        this.executionCount = new AtomicInteger();
+    }
+
+    /**
+     * Constructs a fork sharing the Python model and the counters with the original SUL.
+     */
+    @SuppressWarnings("rawtypes")
+    private PythonContinuousNumericSUL(PythonModel<List<Double>, ArrayList> model, Double signalStep, AtomicInteger executionCount) {
+        this.model = model;
+        this.signalStep = signalStep;
+        this.executionCount = executionCount;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public int getExecutionCount() {
+        return executionCount.get();
     }
 
     /**
@@ -63,10 +84,12 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
 
     /**
      * {@inheritDoc}
+     * <p>
+     * The SUL can be forked if the Python SUL declares it by {@code can_fork()} (see {@link PythonModel#canFork()}).
      */
     @Override
     public boolean canFork() {
-        return false;
+        return this.model.canFork();
     }
 
     /**
@@ -75,7 +98,7 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     @Override
     public void clear() {
         this.model.getSimulationTime().reset();
-        executionCount = 0;
+        executionCount.set(0);
     }
 
     /**
@@ -85,7 +108,7 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     public void pre() {
         inputSignal = new Signal(signalStep);
         this.model.pre();
-        executionCount++;
+        executionCount.incrementAndGet();
     }
 
     /**
@@ -214,7 +237,10 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     @Nonnull
     @Override
     public SUL<List<Double>, IOSignalPiece<List<Double>>> fork() throws UnsupportedOperationException {
-        throw new UnsupportedOperationException();
+        if (!canFork()) {
+            throw new UnsupportedOperationException("The Python SUL does not declare can_fork()");
+        }
+        return new PythonContinuousNumericSUL(this.model, this.signalStep, this.executionCount);
     }
 
     /**
