@@ -260,7 +260,9 @@ public class NumericSULVerifier implements AutoCloseable {
      * sequentially as with {@code parallelism = 1}. For a deterministic SUL, the verification result, including a
      * failure of the SUL execution, is the same as the sequential one; only some speculative executions may be added.
      * This does not hold if the verification is stopped by a wall-clock timeout ({@link #setTimeout(long)}), which
-     * can be reached at a different point, or if the SUL is not deterministic, e.g., fails only sometimes.
+     * can be reached at a different point, if the SUL is not deterministic, e.g., fails only sometimes, or if the
+     * execution of a word can fail while the execution of its extension succeeds, because a word is not executed
+     * separately when its extension is executed in the same parallel execution.
      * <p>
      * The forks are closed by {@link #close()}.
      *
@@ -403,14 +405,27 @@ public class NumericSULVerifier implements AutoCloseable {
      * {@inheritDoc}
      * <p>
      * The forks of the SUL ({@link #setParallelism(int)}) and the SUL itself, e.g., the MATLAB engine or the Python
-     * interpreter, are closed.
+     * interpreter, are closed. The SUL is closed after all its forks are closed: this method waits for the forks even
+     * if the calling thread is interrupted, and then restores the interrupt status.
      */
     @Override
     public void close() throws Exception {
+        boolean interrupted = false;
         try {
             this.memOracle.close();
+            while (this.memOracle.hasOpenForks()) {
+                // The shutdown was interrupted. Wait for the forks again.
+                interrupted |= Thread.interrupted();
+                this.memOracle.close();
+            }
         } finally {
-            this.sul.close();
+            try {
+                this.sul.close();
+            } finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
     }
 

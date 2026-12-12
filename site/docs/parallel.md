@@ -29,7 +29,11 @@ What is executed in parallel
     - the genetic algorithm with `GAKind.GENERATIONAL` (jMetal's generational GA) executes each generation in parallel;
     - the genetic algorithm with the default `GAKind.STEADY_STATE` (jMetal's steady-state GA) evaluates one offspring at a time, so only its initial population is executed in parallel.
 
-The results of the parallel executions are processed by the calling thread in the original order. For a deterministic SUL, the verification result is the same as the sequential one, including a failure of the SUL execution. Only some speculative executions may be added, e.g., the test words executed together with a counterexample. This does not hold if the verification is stopped by a wall-clock timeout, which can be reached at a different point, or if the SUL is not deterministic, e.g., if it fails only sometimes.
+The results of the parallel executions are processed by the calling thread in the original order. For a deterministic SUL, the verification result is the same as the sequential one, including a failure of the SUL execution. Only some speculative executions may be added, e.g., the test words executed together with a counterexample. This does not hold in the following cases.
+
+- The verification is stopped by a wall-clock timeout, which can be reached at a different point.
+- The SUL is not deterministic, e.g., it fails only sometimes.
+- The execution of a word can fail while the execution of its extension succeeds, e.g., a simulator requiring a minimum simulation horizon. When a word and its extension are executed in the same parallel batch, only the extension is executed, and the word is answered from its prefix.
 
 The execution count and the simulation time reported by the verifier include the executions of all the forks. Thus, the simulation time can exceed the elapsed time.
 

@@ -41,7 +41,10 @@ public class RobustnessOracle implements EvaluationCountable {
      */
     private final Set<Word<String>> prefetched = new HashSet<>();
     /**
-     * The number of the SUL executions triggered by this oracle.
+     * The number of the SUL executions triggered by this oracle. A successful execution prefetched by
+     * {@link #prefetch} is counted when it is executed. A failed prefetched execution is counted when its word is
+     * queried by {@link #processQueryWithCost}, and not counted if the word is never queried. Thus, this is the number
+     * of the executions that the sequential execution would trigger, plus the successful speculative executions.
      */
     @Getter
     private int evaluateCount = 0;

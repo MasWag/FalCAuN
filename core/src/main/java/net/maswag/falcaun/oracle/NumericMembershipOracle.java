@@ -53,8 +53,10 @@ import java.util.function.Function;
  * used for the sequential executions. The caches are updated only by the calling thread, in the order of the batch,
  * after the executions. A failed parallel execution is not thrown immediately: it is deferred until its word is
  * executed in the original order, and it is discarded if the word is not executed before the next parallel execution.
- * Thus, for a deterministic SUL, the answers and the thrown failures are the same as those of the sequential
- * execution; only some additional executions may be done speculatively. This class owns the worker threads of the
+ * A word that is a proper prefix of another word of the same parallel execution is not executed: it is answered from
+ * the execution of the longer word. Thus, for a deterministic SUL whose execution of a word fails only if the
+ * executions of its extensions fail as well, the answers and the thrown failures are the same as those of the
+ * sequential execution; only some additional executions may be done speculatively. This class owns the worker threads of the
  * forks: {@link #shutdown()} (or {@link #close()}) closes the forks on their threads. The SUL itself is not closed.
  *
  * @author Masaki Waga {@literal <masakiwaga@gmail.com>}
@@ -175,6 +177,14 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
             pool.shutdownNow();
             releaseTerminatedPool();
         }
+    }
+
+    /**
+     * @return {@code true} if and only if some forks of the SUL may still be open, e.g., after a shutdown interrupted
+     * while waiting for them
+     */
+    public boolean hasOpenForks() {
+        return pool != null && !pool.isTerminated();
     }
 
     /**

@@ -45,6 +45,11 @@ public class ForkableCountingSUL implements NumericSUL {
         @Getter
         private final List<String> closingThreads = Collections.synchronizedList(new ArrayList<>());
         /**
+         * The closed SULs in the order of the closures: {@code "fork"} or {@code "root"}.
+         */
+        @Getter
+        private final List<String> closedSULs = Collections.synchronizedList(new ArrayList<>());
+        /**
          * The number of the successful forks.
          */
         @Getter
@@ -166,5 +171,6 @@ public class ForkableCountingSUL implements NumericSUL {
         if (isFork) {
             shared.closingThreads.add(Thread.currentThread().getName());
         }
+        shared.closedSULs.add(isFork ? "fork" : "root");
     }
 }

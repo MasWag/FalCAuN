@@ -10,6 +10,7 @@ import net.maswag.falcaun.signal.SimpleSignalMapper;
 import net.maswag.falcaun.temporal.STLFactory;
 import net.maswag.falcaun.temporal.StaticSTLList;
 import net.maswag.falcaun.temporal.TemporalLogic;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -17,6 +18,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -103,5 +105,46 @@ class ParallelVerifierDeterminismTest {
         // The SUL is executed exactly as in the sequential verification, without speculative executions
         assertEquals(sequentialSUL.getEvents(), parallelSUL.getEvents());
         assertEquals(sequentialSUL.getExecutedInputs(), parallelSUL.getExecutedInputs());
+    }
+
+    @Test
+    void closeWaitsForTheForksEvenIfInterrupted() throws Exception {
+        // The executions take 800 ms and continue after an interrupt
+        ForkableCountingSUL sul = new ForkableCountingSUL(5.0, 800, null);
+        sul.getShared().setUninterruptible(true);
+        NumericSULMapper mapper = new NumericSULMapper(INPUT_MAPPER, LARGEST, OUTPUT_MAPPER, new SimpleSignalMapper());
+        List<TemporalLogic.STLCost> properties =
+                List.of(new STLFactory().parse("[] (output(0) <= 3.5)", INPUT_MAPPER, OUTPUT_MAPPER, LARGEST));
+        NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, new StaticSTLList<>(properties), mapper);
+        verifier.setParallelism(2);
+        verifier.addCornerCaseEQOracle(LENGTH, LENGTH / 2);
+        AtomicReference<Throwable> error = new AtomicReference<>();
+        boolean[] interruptedAfterClose = new boolean[1];
+        Thread thread = new Thread(() -> {
+            try {
+                // The interrupted verification fails
+                assertEquals(VerificationResult.TerminationReason.EXECUTION_FAILURE, verifier.run().reason());
+                Thread.currentThread().interrupt();
+                verifier.close();
+                interruptedAfterClose[0] = Thread.currentThread().isInterrupted();
+            } catch (Throwable t) {
+                error.set(t);
+            }
+        });
+        thread.start();
+        Thread.sleep(300);
+        thread.interrupt();
+        thread.join(30_000);
+        assertFalse(thread.isAlive());
+        assertNull(error.get());
+        // The interrupt status is restored after waiting for the forks
+        assertTrue(interruptedAfterClose[0]);
+        assertEquals(0, sul.getShared().getActive().get());
+        // All the forks are closed before the original SUL
+        List<String> closed = sul.getShared().getClosedSULs();
+        int forks = sul.getShared().getForkCount().get();
+        assertTrue(forks > 0);
+        assertEquals(forks + 1, closed.size());
+        assertEquals("root", closed.get(closed.size() - 1));
     }
 }
