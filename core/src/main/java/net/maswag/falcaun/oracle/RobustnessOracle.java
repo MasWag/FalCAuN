@@ -25,7 +25,8 @@ import java.util.function.Function;
  * <p>
  * If the SUL is executed in parallel ({@link NumericMembershipOracle#isParallel()}), the equivalence oracles can
  * {@link #prefetch} the words they are going to query so that they are executed in parallel. The following queries
- * of the prefetched words are answered from the cache exactly as if they were executed then.
+ * of the prefetched words are answered from the cache exactly as if they were executed then. A failed execution is
+ * thrown when its word is queried, as if it were executed then.
  *
  * @see NumericMembershipOracle#registerCostFunction(Function)
  */
@@ -87,7 +88,8 @@ public class RobustnessOracle implements EvaluationCountable {
 
     /**
      * Executes the words that {@link #processQueryWithCost} would execute, in parallel, and caches the results. The
-     * executions are counted by this oracle. This is a no-op unless the SUL is executed in parallel.
+     * successful executions are counted by this oracle now, and the failed ones when their words are queried. This is
+     * a no-op unless the SUL is executed in parallel.
      *
      * @param words the words to be queried
      */
@@ -116,7 +118,7 @@ public class RobustnessOracle implements EvaluationCountable {
     }
 
     /**
-     * Counts an execution of the SUL for this oracle by {@link NumericMembershipOracle#prefetch}.
+     * Counts a successful execution of the SUL for this oracle by {@link NumericMembershipOracle#prefetch}.
      */
     void countEvaluation() {
         evaluateCount++;

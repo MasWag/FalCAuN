@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -28,8 +29,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Executes independent input words on forks of a {@link NumericSUL} in parallel.
  * <p>
  * This is a thin layer over LearnLib's {@link DynamicParallelOracle}: each of the {@code parallelism} worker threads
- * lazily creates its own fork by {@link NumericSUL#fork()}, wrapped in a membership oracle answering a query with the
- * trace of the execution (or its failure). Thus, as in {@code ParallelOracleBuilders.newDynamicParallelOracle(SUL)},
+ * has a membership oracle answering a query with the trace of the execution (or its failure) on the fork of the
+ * thread. The fork is created by {@link NumericSUL#fork()} when the thread executes its first query. If the creation
+ * fails, the failure is the outcome of the query, and the creation is retried for the next query of the thread. Thus, as in {@code ParallelOracleBuilders.newDynamicParallelOracle(SUL)},
  * a fork is always used by the same thread. This is necessary, e.g., for SULs implemented in Python by Jep, whose
  * interpreters are bound to a thread. When the pool is shut down, each worker thread closes its fork before it
  * terminates.
@@ -51,15 +53,27 @@ final class ForkedSULPool implements ThreadPool {
     }
 
     /**
-     * The membership oracle of a fork, answering a query with the outcome of the execution of its input word.
-     * It never throws, so that all the queries of a batch are answered even if some executions fail.
+     * The membership oracle of a worker thread, answering a query with the outcome of the execution of its input word
+     * on the fork of the thread. It never throws, so that all the queries of a batch are answered even if some
+     * executions or the creation of the fork fail.
      */
-    private record ExecutionOracle(NumericSUL sul) implements MembershipOracle<List<Double>, Outcome> {
+    private static final class ExecutionOracle implements MembershipOracle<List<Double>, Outcome> {
+        private final Supplier<NumericSUL> forkFactory;
+        @Nullable
+        private NumericSUL fork;
+
+        private ExecutionOracle(Supplier<NumericSUL> forkFactory) {
+            this.forkFactory = forkFactory;
+        }
+
         @Override
         public void processQueries(Collection<? extends Query<List<Double>, Outcome>> queries) {
             for (Query<List<Double>, Outcome> query : queries) {
                 try {
-                    query.answer(new Outcome(sul.execute(query.getInput()), null));
+                    if (fork == null) {
+                        fork = forkFactory.get();
+                    }
+                    query.answer(new Outcome(fork.execute(query.getInput()), null));
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     query.answer(new Outcome(null, e));
@@ -120,7 +134,8 @@ final class ForkedSULPool implements ThreadPool {
             workers.add(thread);
             return thread;
         });
-        this.oracle = new DynamicParallelOracleBuilder<List<Double>, Outcome>(() -> createFork(root))
+        this.oracle = new DynamicParallelOracleBuilder<List<Double>, Outcome>(
+                () -> new ExecutionOracle(() -> createFork(root)))
                 .withCustomExecutor(executor)
                 .withBatchSize(1)
                 .create();
@@ -128,8 +143,10 @@ final class ForkedSULPool implements ThreadPool {
 
     /**
      * Creates the fork of the current worker thread.
+     *
+     * @throws IllegalStateException if the fork is not a {@link NumericSUL}
      */
-    private MembershipOracle<List<Double>, Outcome> createFork(NumericSUL root) {
+    private NumericSUL createFork(NumericSUL root) {
         final Object fork;
         synchronized (forkLock) {
             fork = root.fork();
@@ -139,7 +156,7 @@ final class ForkedSULPool implements ThreadPool {
         }
         forkOfThread.set(numericFork);
         log.debug("Forked the SUL for {}: {} forks", Thread.currentThread().getName(), forkCount.incrementAndGet());
-        return new ExecutionOracle(numericFork);
+        return numericFork;
     }
 
     /**
@@ -182,7 +199,9 @@ final class ForkedSULPool implements ThreadPool {
     /**
      * {@inheritDoc}
      * <p>
-     * Each worker thread closes its fork. This method returns after all the worker threads terminate.
+     * Each worker thread closes its fork. This method returns after all the worker threads terminate, i.e.,
+     * {@link #isTerminated()} holds, unless the calling thread is interrupted while waiting. In that case, the
+     * interrupt status is set, and the termination can be waited for by calling this method again.
      */
     @Override
     public void shutdown() {
@@ -193,7 +212,7 @@ final class ForkedSULPool implements ThreadPool {
     /**
      * {@inheritDoc}
      * <p>
-     * Each worker thread closes its fork. This method returns after all the worker threads terminate.
+     * The worker threads are waited for as by {@link #shutdown()}.
      */
     @Override
     public void shutdownNow() {
@@ -201,12 +220,33 @@ final class ForkedSULPool implements ThreadPool {
         awaitTermination();
     }
 
+    /**
+     * @return {@code true} if and only if the pool is shut down, i.e., it does not accept executions any more
+     */
+    boolean isShutdown() {
+        return executor.isShutdown();
+    }
+
+    /**
+     * @return {@code true} if and only if the pool is shut down and all the worker threads have terminated, i.e., all
+     * the forks are closed
+     */
+    boolean isTerminated() {
+        if (!executor.isTerminated()) {
+            return false;
+        }
+        synchronized (workers) {
+            return workers.stream().noneMatch(Thread::isAlive);
+        }
+    }
+
+    /**
+     * Waits until all the worker threads terminate, or the calling thread is interrupted.
+     */
     private void awaitTermination() {
-        final long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
         try {
-            if (!executor.awaitTermination(1, TimeUnit.MINUTES)) {
-                log.warn("The workers of the SUL pool did not terminate");
-                return;
+            while (!executor.awaitTermination(1, TimeUnit.MINUTES)) {
+                log.info("Waiting for the executions of the forks of the SUL to finish");
             }
             // The executor terminates when its workers finish their tasks, which is before the worker threads close
             // their forks. Thus, we wait for the threads themselves.
@@ -215,10 +255,7 @@ final class ForkedSULPool implements ThreadPool {
                 threads = new ArrayList<>(workers);
             }
             for (Thread thread : threads) {
-                thread.join(Math.max(1, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())));
-                if (thread.isAlive()) {
-                    log.warn("{} did not close its fork of the SUL", thread.getName());
-                }
+                thread.join();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

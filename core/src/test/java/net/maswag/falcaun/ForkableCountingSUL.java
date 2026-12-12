@@ -3,6 +3,7 @@ package net.maswag.falcaun;
 import de.learnlib.exception.SULException;
 import de.learnlib.sul.SUL;
 import lombok.Getter;
+import lombok.Setter;
 import net.automatalib.word.Word;
 import net.maswag.falcaun.signal.IODiscreteSignal;
 import net.maswag.falcaun.signal.IOSignal;
@@ -11,7 +12,9 @@ import net.maswag.falcaun.signal.IOSignalPiece;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * A forkable numeric SUL for the tests of the parallel execution. The output is the running sum of the inputs modulo
@@ -24,6 +27,10 @@ public class ForkableCountingSUL implements NumericSUL {
     public static final class Shared {
         @Getter
         private final AtomicInteger executionCount = new AtomicInteger();
+        /**
+         * The number of the executions in progress.
+         */
+        @Getter
         private final AtomicInteger active = new AtomicInteger();
         @Getter
         private final AtomicInteger maxActive = new AtomicInteger();
@@ -37,8 +44,22 @@ public class ForkableCountingSUL implements NumericSUL {
          */
         @Getter
         private final List<String> closingThreads = Collections.synchronizedList(new ArrayList<>());
+        /**
+         * The number of the successful forks.
+         */
         @Getter
         private final AtomicInteger forkCount = new AtomicInteger();
+        /**
+         * The number of the next calls of {@link #fork()} that fail.
+         */
+        @Getter
+        private final AtomicInteger failingForks = new AtomicInteger();
+        /**
+         * If true, the delay of each execution is not cut by an interrupt.
+         */
+        @Getter
+        @Setter
+        private volatile boolean uninterruptible = false;
     }
 
     @Getter
@@ -87,7 +108,7 @@ public class ForkableCountingSUL implements NumericSUL {
         shared.maxActive.accumulateAndGet(now, Math::max);
         shared.executingThreads.add(Thread.currentThread().getName());
         try {
-            Thread.sleep(delayMillis);
+            delay();
             pre();
             List<List<Double>> outputs = new ArrayList<>();
             for (List<Double> input : inputSignal) {
@@ -96,6 +117,18 @@ public class ForkableCountingSUL implements NumericSUL {
             return new IODiscreteSignal<>(inputSignal, Word.fromList(outputs));
         } finally {
             shared.active.decrementAndGet();
+        }
+    }
+
+    private void delay() throws InterruptedException {
+        if (!shared.uninterruptible) {
+            Thread.sleep(delayMillis);
+            return;
+        }
+        final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(delayMillis);
+        for (long remaining = deadline - System.nanoTime(); remaining > 0; remaining = deadline - System.nanoTime()) {
+            // An interrupt only wakes up parkNanos
+            LockSupport.parkNanos(remaining);
         }
     }
 
@@ -121,6 +154,9 @@ public class ForkableCountingSUL implements NumericSUL {
 
     @Override
     public SUL<List<Double>, IOSignalPiece<List<Double>>> fork() {
+        if (shared.failingForks.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+            throw new IllegalStateException("failing fork");
+        }
         shared.forkCount.incrementAndGet();
         return new ForkableCountingSUL(shared, modulus, delayMillis, failingInput, true);
     }

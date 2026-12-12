@@ -255,16 +255,19 @@ public class NumericSULVerifier implements AutoCloseable {
      * Sets the number of the SUL executions in parallel.
      * <p>
      * If the SUL can be forked ({@link NumericSUL#canFork()}), the independent executions requested by the learner
-     * (batches of membership queries), the property oracles, and the equivalence oracles are run in parallel on
-     * {@code parallelism} forks of the SUL. For a deterministic SUL, the verification result is the same as the
-     * sequential one; only some speculative executions may be added. It must be called before adding the
-     * equivalence oracles, which batch their test words by this number.
+     * (batches of membership queries) and by the equivalence oracles are run in parallel on {@code parallelism} forks
+     * of the SUL (see {@link NumericMembershipOracle#setParallelism(int)}). Otherwise, the SUL is executed
+     * sequentially as with {@code parallelism = 1}. For a deterministic SUL, the verification result, including a
+     * failure of the SUL execution, is the same as the sequential one; only some speculative executions may be added.
+     * This does not hold if the verification is stopped by a wall-clock timeout ({@link #setTimeout(long)}), which
+     * can be reached at a different point, or if the SUL is not deterministic, e.g., fails only sometimes.
+     * <p>
+     * The forks are closed by {@link #close()}.
      *
      * @param parallelism the number of the SUL executions in parallel; 1 (the default) for the sequential execution
      */
     public void setParallelism(int parallelism) {
         this.memOracle.setParallelism(parallelism);
-        this.verifier.setEqBatchSize(parallelism);
     }
 
     /**

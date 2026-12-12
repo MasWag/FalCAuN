@@ -1,6 +1,8 @@
 package net.maswag.falcaun.verification;
 
+import net.maswag.falcaun.CountingNumericSUL;
 import net.maswag.falcaun.ForkableCountingSUL;
+import net.maswag.falcaun.NumericSUL;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
 import net.maswag.falcaun.oracle.GAKind;
 import net.maswag.falcaun.oracle.GASelectionKind;
@@ -54,7 +56,7 @@ class ParallelVerifierDeterminismTest {
                            List<String> counterexamples) {
     }
 
-    private static Outcome verify(Configuration configuration, int parallelism, ForkableCountingSUL sul) throws Exception {
+    private static Outcome verify(Configuration configuration, int parallelism, NumericSUL sul) throws Exception {
         NumericSULMapper mapper = new NumericSULMapper(INPUT_MAPPER, LARGEST, OUTPUT_MAPPER, new SimpleSignalMapper());
         STLFactory factory = new STLFactory();
         List<TemporalLogic.STLCost> properties = List.of(
@@ -88,5 +90,18 @@ class ParallelVerifierDeterminismTest {
         assertTrue(parallelSUL.getShared().getForkCount().get() > 0);
         // The forks are closed by the verifier
         assertEquals(parallelSUL.getShared().getForkCount().get(), parallelSUL.getShared().getClosingThreads().size());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Configuration.class)
+    void nonForkableSULIsVerifiedSequentially(Configuration configuration) throws Exception {
+        CountingNumericSUL sequentialSUL = new CountingNumericSUL();
+        CountingNumericSUL parallelSUL = new CountingNumericSUL();
+        Outcome sequential = verify(configuration, 1, sequentialSUL);
+        Outcome parallel = verify(configuration, 4, parallelSUL);
+        assertEquals(sequential, parallel);
+        // The SUL is executed exactly as in the sequential verification, without speculative executions
+        assertEquals(sequentialSUL.getEvents(), parallelSUL.getEvents());
+        assertEquals(sequentialSUL.getExecutedInputs(), parallelSUL.getExecutedInputs());
     }
 }

@@ -6,10 +6,12 @@ import de.learnlib.oracle.equivalence.AbstractTestWordEQOracle;
 import lombok.Getter;
 import net.automatalib.automaton.transducer.MealyMachine;
 import net.automatalib.word.Word;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -33,23 +35,18 @@ public class MealyFixedSetEQOracle extends AbstractTestWordEQOracle<MealyMachine
     private int evaluateCount = 0;
 
     /**
+     * The membership oracle if it can execute the samples in parallel, or null.
+     */
+    @Nullable
+    private final NumericMembershipOracle parallelOracle;
+
+    /**
      * @param memOracle the membership oracle used to test the equivalence.
      */
     public MealyFixedSetEQOracle(MembershipOracle.MealyMembershipOracle<String, String> memOracle) {
         // We do not batch the queries so that the words after the first counterexample are not evaluated.
         super(memOracle);
-    }
-
-    /**
-     * Constructs an oracle passing the samples to the membership oracle in batches, e.g., to execute them in
-     * parallel ({@link NumericMembershipOracle#setParallelism(int)}). The counterexample is still the first one in
-     * the order of the samples, but the samples in the same batch after it are also evaluated.
-     *
-     * @param memOracle the membership oracle used to test the equivalence.
-     * @param batchSize the number of the samples passed to the membership oracle at once; 1 for no batching
-     */
-    public MealyFixedSetEQOracle(MembershipOracle.MealyMembershipOracle<String, String> memOracle, int batchSize) {
-        super(memOracle, batchSize);
+        this.parallelOracle = memOracle instanceof NumericMembershipOracle numeric ? numeric : null;
     }
 
     public void add(Word<String> sample) {
@@ -64,10 +61,21 @@ public class MealyFixedSetEQOracle extends AbstractTestWordEQOracle<MealyMachine
      * {@inheritDoc}
      * <p>
      * Without batching, {@link AbstractTestWordEQOracle} consumes the stream one word at a time and stops at the first
-     * counterexample. Thus, counting the words when they are consumed counts exactly the evaluated words.
+     * counterexample. Thus, counting the words when they are consumed counts exactly the evaluated words. If the
+     * membership oracle executes the SUL in parallel ({@link NumericMembershipOracle#isParallel()}), the samples are
+     * prefetched in chunks of the parallelism ({@link NumericMembershipOracle#prefetch(Collection)}), and then
+     * consumed in the same way. Thus, the counterexample and the thrown failures are the same as without the
+     * parallelism for a deterministic SUL.
      */
     @Override
     public Stream<Word<String>> generateTestWords(MealyMachine<?, String, ?, String> hypothesis, Collection<? extends String> inputs) {
-        return fixedSamples.stream().peek(sample -> evaluateCount++);
+        final List<Word<String>> samples = List.copyOf(fixedSamples);
+        return IntStream.range(0, samples.size()).mapToObj(i -> {
+            if (parallelOracle != null && parallelOracle.isParallel() && i % parallelOracle.getParallelism() == 0) {
+                parallelOracle.prefetch(samples.subList(i, Math.min(samples.size(), i + parallelOracle.getParallelism())));
+            }
+            evaluateCount++;
+            return samples.get(i);
+        });
     }
 }

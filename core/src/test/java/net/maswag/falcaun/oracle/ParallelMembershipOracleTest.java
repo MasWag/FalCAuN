@@ -2,7 +2,11 @@ package net.maswag.falcaun.oracle;
 
 import de.learnlib.exception.SULException;
 import de.learnlib.query.DefaultQuery;
+import net.automatalib.alphabet.Alphabet;
+import net.automatalib.alphabet.impl.Alphabets;
+import net.automatalib.automaton.transducer.impl.CompactMealy;
 import net.automatalib.word.Word;
+import net.automatalib.word.WordBuilder;
 import net.maswag.falcaun.CountingNumericSUL;
 import net.maswag.falcaun.ForkableCountingSUL;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
@@ -16,6 +20,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -216,6 +221,205 @@ class ParallelMembershipOracleTest {
             cost.prefetch(List.of(word("a"), word("b"), word("c")));
             assertEquals(0, sul.getExecutionCount());
             assertEquals(0, cost.getEvaluateCount());
+        }
+    }
+
+    @Test
+    void failureOfPrefetchedWordIsThrownWhenTheWordIsQueried() {
+        TemporalLogic.STLCost below3 = new STLFactory().parse("[] (output(0) <= 3.0)", INPUT_MAPPER, OUTPUT_MAPPER, LARGEST);
+        // The input 'c' (2.5) makes the execution fail
+        ForkableCountingSUL sequentialSUL = new ForkableCountingSUL(7.0, 0, 2.5);
+        ForkableCountingSUL parallelSUL = new ForkableCountingSUL(7.0, 0, 2.5);
+        List<Word<String>> inputs = List.of(word("a", "b"), word("c"), word("b", "b"));
+        try (NumericMembershipOracle sequential = new NumericMembershipOracle(sequentialSUL, MAPPER);
+             NumericMembershipOracle parallel = new NumericMembershipOracle(parallelSUL, MAPPER)) {
+            parallel.setParallelism(4);
+            RobustnessOracle sequentialCost = sequential.registerCostFunction(below3);
+            RobustnessOracle parallelCost = parallel.registerCostFunction(below3);
+            // The failure is not thrown by the speculative execution
+            parallelCost.prefetch(inputs);
+            assertEquals(3, parallelSUL.getExecutionCount());
+            assertEquals(2, parallelCost.getEvaluateCount());
+
+            assertEquals(sequentialCost.processQueryWithCost(new DefaultQuery<>(inputs.get(0))),
+                    parallelCost.processQueryWithCost(new DefaultQuery<>(inputs.get(0))), EPS);
+            // The failure is thrown when the word is queried, as in the sequential execution, without executing it again
+            SULException sequentialFailure = assertThrows(SULException.class,
+                    () -> sequentialCost.processQueryWithCost(new DefaultQuery<>(inputs.get(1))));
+            SULException parallelFailure = assertThrows(SULException.class,
+                    () -> parallelCost.processQueryWithCost(new DefaultQuery<>(inputs.get(1))));
+            assertEquals(sequentialFailure.getCause().getMessage(), parallelFailure.getCause().getMessage());
+            assertEquals(3, parallelSUL.getExecutionCount());
+            assertEquals(sequentialCost.processQueryWithCost(new DefaultQuery<>(inputs.get(2))),
+                    parallelCost.processQueryWithCost(new DefaultQuery<>(inputs.get(2))), EPS);
+            assertEquals(sequentialCost.getEvaluateCount(), parallelCost.getEvaluateCount());
+            assertEquals(3, parallelSUL.getExecutionCount());
+        }
+    }
+
+    /**
+     * A hypothesis outputting "a" for every input.
+     */
+    private static CompactMealy<String, String> constantHypothesis() {
+        Alphabet<String> alphabet = Alphabets.fromList(SYMBOLS);
+        CompactMealy<String, String> hypothesis = new CompactMealy<>(alphabet);
+        int state = hypothesis.addInitialState();
+        for (String symbol : SYMBOLS) {
+            hypothesis.addTransition(state, symbol, state, "a");
+        }
+        return hypothesis;
+    }
+
+    @Test
+    void cornerCaseCounterexampleBeforeFailureIsFound() {
+        // "a a" is consistent with the hypothesis, "b b" is a counterexample, and "c" fails
+        List<Word<String>> samples = List.of(word("a", "a"), word("b", "b"), word("c"));
+        ForkableCountingSUL sequentialSUL = new ForkableCountingSUL(7.0, 0, 2.5);
+        ForkableCountingSUL parallelSUL = new ForkableCountingSUL(7.0, 0, 2.5);
+        try (NumericMembershipOracle sequential = new NumericMembershipOracle(sequentialSUL, MAPPER);
+             NumericMembershipOracle parallel = new NumericMembershipOracle(parallelSUL, MAPPER)) {
+            parallel.setParallelism(4);
+            MealyFixedSetEQOracle sequentialEQ = new MealyFixedSetEQOracle(sequential);
+            MealyFixedSetEQOracle parallelEQ = new MealyFixedSetEQOracle(parallel);
+            sequentialEQ.addAll(samples);
+            parallelEQ.addAll(samples);
+            var expected = sequentialEQ.findCounterExample(constantHypothesis(), SYMBOLS);
+            var actual = parallelEQ.findCounterExample(constantHypothesis(), SYMBOLS);
+            assertNotNull(expected);
+            assertEquals(expected, actual);
+            assertEquals(sequentialEQ.getEvaluateCount(), parallelEQ.getEvaluateCount());
+            // The failing word is executed only speculatively
+            assertEquals(2, sequentialSUL.getExecutionCount());
+            assertEquals(3, parallelSUL.getExecutionCount());
+        }
+    }
+
+    @Test
+    void cornerCaseFailureBeforeCounterexampleIsThrown() {
+        List<Word<String>> samples = List.of(word("a", "a"), word("c"), word("b", "b"));
+        ForkableCountingSUL sequentialSUL = new ForkableCountingSUL(7.0, 0, 2.5);
+        ForkableCountingSUL parallelSUL = new ForkableCountingSUL(7.0, 0, 2.5);
+        try (NumericMembershipOracle sequential = new NumericMembershipOracle(sequentialSUL, MAPPER);
+             NumericMembershipOracle parallel = new NumericMembershipOracle(parallelSUL, MAPPER)) {
+            parallel.setParallelism(4);
+            MealyFixedSetEQOracle sequentialEQ = new MealyFixedSetEQOracle(sequential);
+            MealyFixedSetEQOracle parallelEQ = new MealyFixedSetEQOracle(parallel);
+            sequentialEQ.addAll(samples);
+            parallelEQ.addAll(samples);
+            assertThrows(SULException.class, () -> sequentialEQ.findCounterExample(constantHypothesis(), SYMBOLS));
+            assertThrows(SULException.class, () -> parallelEQ.findCounterExample(constantHypothesis(), SYMBOLS));
+            assertEquals(sequentialEQ.getEvaluateCount(), parallelEQ.getEvaluateCount());
+        }
+    }
+
+    @Test
+    void forkFailureIsAFailureOfTheQuery() {
+        ForkableCountingSUL sul = new ForkableCountingSUL(7.0, 50, null);
+        // The first fork fails. The worker thread creates its fork again for its next query.
+        sul.getShared().getFailingForks().set(1);
+        List<Word<String>> inputs = List.of(word("a", "a"), word("a", "b"), word("b", "a"), word("b", "b"),
+                word("c", "a"), word("c", "b"));
+        try (NumericMembershipOracle oracle = new NumericMembershipOracle(sul, MAPPER)) {
+            oracle.setParallelism(2);
+            SULException e = assertThrows(SULException.class, () -> answer(oracle, inputs));
+            assertEquals("failing fork", e.getCause().getCause().getMessage());
+            // The other words are executed and cached
+            assertEquals(inputs.size() - 1, sul.getExecutionCount());
+            WordBuilder<String> output = new WordBuilder<>();
+            assertEquals(inputs.size() - 1, inputs.stream().filter(w -> oracle.lookup(w, output)).count());
+            // The failed word is executed again later
+            answer(oracle, inputs);
+            assertEquals(inputs.size(), sul.getExecutionCount());
+        }
+        assertEquals(sul.getShared().getForkCount().get(), sul.getShared().getClosingThreads().size());
+    }
+
+    /**
+     * Starts answering the words on another thread and interrupts the thread while the forks are executing.
+     *
+     * @param afterInterrupt run on the interrupted thread after the interrupted execution
+     */
+    private static void interruptExecution(NumericMembershipOracle oracle, List<Word<String>> inputs,
+                                           Runnable afterInterrupt) throws InterruptedException {
+        AtomicReference<Throwable> error = new AtomicReference<>();
+        Thread thread = new Thread(() -> {
+            try {
+                assertThrows(SULException.class, () -> answer(oracle, inputs));
+                assertTrue(Thread.currentThread().isInterrupted());
+                afterInterrupt.run();
+            } catch (Throwable t) {
+                error.set(t);
+            }
+        });
+        thread.start();
+        Thread.sleep(150);
+        thread.interrupt();
+        thread.join();
+        assertNull(error.get());
+    }
+
+    @Test
+    void shutdownWaitsForTheOngoingExecutions() throws InterruptedException {
+        ForkableCountingSUL sul = new ForkableCountingSUL(7.0, 800, null);
+        sul.getShared().setUninterruptible(true);
+        NumericMembershipOracle oracle = new NumericMembershipOracle(sul, MAPPER);
+        oracle.setParallelism(2);
+        interruptExecution(oracle, List.of(word("a"), word("b"), word("c")), () -> {
+        });
+        // The forks are still executing their words
+        assertTrue(sul.getShared().getActive().get() > 0);
+        oracle.shutdown();
+        assertEquals(0, sul.getShared().getActive().get());
+        assertEquals(sul.getShared().getForkCount().get(), sul.getShared().getClosingThreads().size());
+    }
+
+    @Test
+    void interruptedShutdownIsCompletedLater() throws InterruptedException {
+        ForkableCountingSUL sul = new ForkableCountingSUL(7.0, 800, null);
+        sul.getShared().setUninterruptible(true);
+        NumericMembershipOracle oracle = new NumericMembershipOracle(sul, MAPPER);
+        oracle.setParallelism(2);
+        int[] closedAfterInterruptedShutdown = new int[1];
+        interruptExecution(oracle, List.of(word("a"), word("b"), word("c")), () -> {
+            // The interrupted shutdown returns without waiting for the forks
+            oracle.shutdown();
+            assertTrue(Thread.currentThread().isInterrupted());
+            closedAfterInterruptedShutdown[0] = sul.getShared().getClosingThreads().size();
+            Thread.interrupted();
+            // The forks are waited for again
+            oracle.close();
+        });
+        assertEquals(0, closedAfterInterruptedShutdown[0]);
+        assertEquals(0, sul.getShared().getActive().get());
+        assertTrue(sul.getShared().getForkCount().get() > 0);
+        assertEquals(sul.getShared().getForkCount().get(), sul.getShared().getClosingThreads().size());
+    }
+
+    @Test
+    void prefetchedInfiniteRobustnessEqualsSequentialRobustness() {
+        // The robustness is infinite for the words shorter than the interval
+        TemporalLogic.STLCost late = new STLFactory().parse("[]_[3,5] (output(0) <= 3.0)", INPUT_MAPPER, OUTPUT_MAPPER, LARGEST);
+        List<Word<String>> inputs = List.of(word("a", "b"), word("b", "c"));
+        ForkableCountingSUL sequentialSUL = new ForkableCountingSUL(7.0, 0, null);
+        ForkableCountingSUL parallelSUL = new ForkableCountingSUL(7.0, 0, null);
+        try (NumericMembershipOracle sequential = new NumericMembershipOracle(sequentialSUL, MAPPER);
+             NumericMembershipOracle parallel = new NumericMembershipOracle(parallelSUL, MAPPER)) {
+            parallel.setParallelism(4);
+            RobustnessOracle sequentialCost = sequential.registerCostFunction(late);
+            RobustnessOracle parallelCost = parallel.registerCostFunction(late);
+            parallelCost.prefetch(inputs);
+            // The first query of a prefetched word is answered from the cache, as if the word were executed then.
+            // The second query executes the word again because the robustness is infinite, as in the sequential case.
+            for (int round = 0; round < 2; round++) {
+                for (Word<String> input : inputs) {
+                    double expected = sequentialCost.processQueryWithCost(new DefaultQuery<>(input));
+                    assertTrue(Double.isInfinite(expected), "robustness " + expected);
+                    assertEquals(expected, parallelCost.processQueryWithCost(new DefaultQuery<>(input)));
+                }
+                // The prefetched executions replace the executions of the first round
+                assertEquals(sequentialSUL.getExecutionCount(), parallelSUL.getExecutionCount());
+                assertEquals(sequentialCost.getEvaluateCount(), parallelCost.getEvaluateCount());
+            }
         }
     }
 }
