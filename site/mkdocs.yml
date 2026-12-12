@@ -13,6 +13,7 @@ nav:
   - Tutorial: tutorial/tutorial.md
   - Examples: examples.md
   - STL: stl.md
+  - Parallel execution: parallel.md
   - FAQ: faq.md
   - CLI interface (deprecated): cli.md
 
