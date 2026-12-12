@@ -129,4 +129,51 @@ class PythonForkTest {
             assertEquals(2, sul.getExecutionCount());
         }
     }
+
+    private static double stepOutput(NumericSUL sul, double input) {
+        return sul.step(List.of(input)).getOutputSignal().get(0);
+    }
+
+    @Test
+    void forkOnTheSameThreadIsIndependent() throws Exception {
+        try (var sul = new PythonNumericSUL(FORKABLE_DISCRETE)) {
+            var fork = (PythonNumericSUL) sul.fork();
+            sul.pre();
+            assertEquals(1.0, stepOutput(sul, 1.0), 1e-9);
+            // The session of the fork does not reset the session of the original SUL
+            fork.pre();
+            assertEquals(10.0, stepOutput(fork, 10.0), 1e-9);
+            assertEquals(3.0, stepOutput(sul, 2.0), 1e-9);
+            assertEquals(15.0, stepOutput(fork, 5.0), 1e-9);
+            // Closing the fork does not close the original SUL
+            fork.close();
+            assertEquals(4.0, stepOutput(sul, 1.0), 1e-9);
+            sul.post();
+
+            // Closing the original SUL does not close its fork either
+            var another = (PythonNumericSUL) sul.fork();
+            another.pre();
+            sul.close();
+            assertEquals(7.0, stepOutput(another, 7.0), 1e-9);
+            another.post();
+            another.close();
+        }
+    }
+
+    @Test
+    void continuousForkOnTheSameThreadIsIndependent() throws Exception {
+        try (var sul = new PythonContinuousNumericSUL(FORKABLE_CONTINUOUS, 1.0)) {
+            var fork = (PythonContinuousNumericSUL) sul.fork();
+            Word<List<Double>> input = Word.fromSymbols(List.of(1.0), List.of(2.0));
+            double expected = sul.execute(input).getOutputSignal().lastSymbol().get(0);
+            // Interleaved executions of the original SUL and the fork on the same thread
+            sul.pre();
+            sul.step(List.of(1.0));
+            assertEquals(expected, fork.execute(input).getOutputSignal().lastSymbol().get(0), 1e-9);
+            sul.step(List.of(2.0));
+            sul.post();
+            fork.close();
+            assertEquals(expected, sul.execute(input).getOutputSignal().lastSymbol().get(0), 1e-9);
+        }
+    }
 }

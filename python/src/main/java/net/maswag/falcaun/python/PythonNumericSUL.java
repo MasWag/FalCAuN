@@ -47,7 +47,7 @@ public class PythonNumericSUL implements NumericSUL, Closeable {
     }
 
     /**
-     * Constructs a fork sharing the Python model and the counters with the original SUL.
+     * Constructs a fork with a fork of the Python model, sharing the counters with the original SUL.
      */
     @SuppressWarnings("rawtypes")
     private PythonNumericSUL(PythonModel<List<Double>, ArrayList> model, AtomicInteger executionCount) {
@@ -171,7 +171,7 @@ public class PythonNumericSUL implements NumericSUL, Closeable {
         if (!canFork()) {
             throw new UnsupportedOperationException("The Python SUL does not declare can_fork()");
         }
-        return new PythonNumericSUL(this.model, this.executionCount);
+        return new PythonNumericSUL(this.model.fork(), this.executionCount);
     }
 
     /**

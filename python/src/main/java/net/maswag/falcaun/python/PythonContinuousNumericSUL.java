@@ -58,7 +58,7 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     }
 
     /**
-     * Constructs a fork sharing the Python model and the counters with the original SUL.
+     * Constructs a fork with a fork of the Python model, sharing the counters with the original SUL.
      */
     @SuppressWarnings("rawtypes")
     private PythonContinuousNumericSUL(PythonModel<List<Double>, ArrayList> model, Double signalStep, AtomicInteger executionCount) {
@@ -240,7 +240,7 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
         if (!canFork()) {
             throw new UnsupportedOperationException("The Python SUL does not declare can_fork()");
         }
-        return new PythonContinuousNumericSUL(this.model, this.signalStep, this.executionCount);
+        return new PythonContinuousNumericSUL(this.model.fork(), this.signalStep, this.executionCount);
     }
 
     /**
