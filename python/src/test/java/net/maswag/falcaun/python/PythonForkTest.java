@@ -26,6 +26,7 @@ class PythonForkTest {
     private static final String FORKABLE_CONTINUOUS = "./src/test/resources/forkable_continuous_sul.py";
     private static final String FORKABLE_DISCRETE = "./src/test/resources/forkable_numeric_sul.py";
     private static final String INSTANCE_COUNTING = "./src/test/resources/instance_counting_sul.py";
+    private static final String FAILING_CAN_FORK = "./src/test/resources/failing_can_fork_sul.py";
     /**
      * The delay of each execution in the forkable scripts, in milliseconds.
      */
@@ -205,5 +206,16 @@ class PythonForkTest {
         // The original SUL and one fork for each worker thread
         assertEquals(parallelism + 1, instanceCount("created") - created);
         assertEquals(parallelism + 1, instanceCount("closed") - closed);
+    }
+
+    @Test
+    void failingCanForkDoesNotLeakTheInterpreter() throws Exception {
+        assertThrows(RuntimeException.class, () -> new PythonNumericSUL(FAILING_CAN_FORK));
+        // Another Python SUL can be constructed and executed on the same thread
+        try (var sul = new PythonNumericSUL(FORKABLE_DISCRETE)) {
+            sul.pre();
+            assertEquals(2.0, stepOutput(sul, 2.0), 1e-9);
+            sul.post();
+        }
     }
 }

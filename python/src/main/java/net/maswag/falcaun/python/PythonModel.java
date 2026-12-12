@@ -138,9 +138,21 @@ public class PythonModel<I, O> {
         this.forkCount = new AtomicInteger();
         this.variable = "sul";
         Binding binding = binding();
-        Object canForkObj = binding.interpreter().getValue(
-                "bool(" + variable + ".can_fork()) if hasattr(" + variable + ", 'can_fork') else False");
-        this.canFork = canForkObj instanceof Boolean declared && declared;
+        final boolean declared;
+        try {
+            Object canForkObj = binding.interpreter().getValue(
+                    "bool(" + variable + ".can_fork()) if hasattr(" + variable + ", 'can_fork') else False");
+            declared = canForkObj instanceof Boolean value && value;
+        } catch (RuntimeException e) {
+            // Close the binding so that the interpreter of this thread does not leak
+            try {
+                close();
+            } catch (RuntimeException cleanup) {
+                e.addSuppressed(cleanup);
+            }
+            throw e;
+        }
+        this.canFork = declared;
     }
 
     private PythonModel(String initScript, Class<O> outputClass, ThreadLocal<ThreadInterpreter> interpreters,
