@@ -14,7 +14,9 @@ import net.maswag.falcaun.NumericSUL;
 import net.maswag.falcaun.signal.IOSignal;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -78,6 +80,10 @@ final class ForkedSULPool implements ThreadPool {
      * The fork used by each worker thread.
      */
     private final ThreadLocal<NumericSUL> forkOfThread = new ThreadLocal<>();
+    /**
+     * The worker threads created so far.
+     */
+    private final List<Thread> workers = Collections.synchronizedList(new ArrayList<>());
     private final AtomicInteger forkCount = new AtomicInteger();
 
     /**
@@ -106,6 +112,7 @@ final class ForkedSULPool implements ThreadPool {
                 }
             }, "falcaun-sul-" + poolId + "-worker-" + threadCount.incrementAndGet());
             thread.setDaemon(true);
+            workers.add(thread);
             return thread;
         });
         this.oracle = new DynamicParallelOracleBuilder<List<Double>, Outcome>(() -> createFork(root))
@@ -191,9 +198,23 @@ final class ForkedSULPool implements ThreadPool {
     }
 
     private void awaitTermination() {
+        final long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
         try {
             if (!executor.awaitTermination(1, TimeUnit.MINUTES)) {
                 log.warn("The workers of the SUL pool did not terminate");
+                return;
+            }
+            // The executor terminates when its workers finish their tasks, which is before the worker threads close
+            // their forks. Thus, we wait for the threads themselves.
+            final List<Thread> threads;
+            synchronized (workers) {
+                threads = new ArrayList<>(workers);
+            }
+            for (Thread thread : threads) {
+                thread.join(Math.max(1, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())));
+                if (thread.isAlive()) {
+                    log.warn("{} did not close its fork of the SUL", thread.getName());
+                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
