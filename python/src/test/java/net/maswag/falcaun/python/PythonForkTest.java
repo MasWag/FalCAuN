@@ -1,6 +1,7 @@
 package net.maswag.falcaun.python;
 
 import de.learnlib.query.DefaultQuery;
+import jep.SharedInterpreter;
 import net.automatalib.word.Word;
 import net.maswag.falcaun.NumericSUL;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
@@ -24,6 +25,7 @@ class PythonForkTest {
     private static final String DISCRETE = "./src/test/resources/test_numeric_sul.py";
     private static final String FORKABLE_CONTINUOUS = "./src/test/resources/forkable_continuous_sul.py";
     private static final String FORKABLE_DISCRETE = "./src/test/resources/forkable_numeric_sul.py";
+    private static final String INSTANCE_COUNTING = "./src/test/resources/instance_counting_sul.py";
     /**
      * The delay of each execution in the forkable scripts, in milliseconds.
      */
@@ -175,5 +177,33 @@ class PythonForkTest {
             fork.close();
             assertEquals(expected, sul.execute(input).getOutputSignal().lastSymbol().get(0), 1e-9);
         }
+    }
+
+    /**
+     * Returns the number of the instances of instance_counting_sul.py created or closed so far.
+     */
+    private static long instanceCount(String key) {
+        // The counters are in the builtins module shared by all the interpreters
+        try (var interpreter = new SharedInterpreter()) {
+            Object value = interpreter.getValue(
+                    "__import__('builtins').__dict__.get('falcaun_instance_counts', {}).get('" + key + "', 0)");
+            return ((Number) value).longValue();
+        }
+    }
+
+    @Test
+    void eachWorkerCreatesAndClosesOnlyItsFork() throws Exception {
+        final long created = instanceCount("created");
+        final long closed = instanceCount("closed");
+        final int parallelism = 4;
+        try (var sul = new PythonNumericSUL(INSTANCE_COUNTING);
+             var oracle = new NumericMembershipOracle(sul, mapper())) {
+            oracle.setParallelism(parallelism);
+            // 8 executions of 200 ms keep all the 4 worker threads busy
+            oracle.processQueries(WORDS.stream().map(w -> new DefaultQuery<String, Word<String>>(w)).toList());
+        }
+        // The original SUL and one fork for each worker thread
+        assertEquals(parallelism + 1, instanceCount("created") - created);
+        assertEquals(parallelism + 1, instanceCount("closed") - closed);
     }
 }

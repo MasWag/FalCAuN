@@ -48,10 +48,9 @@ public class PythonModel<I, O> {
      * @param step        the {@code step} method of the Python SUL
      * @param close       the {@code close} method of the Python SUL
      * @param exec        the {@code exec} method of the Python SUL if it exists
-     * @param canFork     whether the Python SUL declares that it can be forked by {@code can_fork()}
      */
     private record Binding(SharedInterpreter interpreter, PyCallable pre, PyCallable post, PyCallable step,
-                           PyCallable close, Optional<PyCallable> exec, boolean canFork) {
+                           PyCallable close, Optional<PyCallable> exec) {
     }
 
     /**
@@ -90,6 +89,13 @@ public class PythonModel<I, O> {
     private final AtomicInteger forkCount;
 
     /**
+     * Whether the Python SUL declares that it can be forked by {@code can_fork()}. It is evaluated once by the
+     * constructor of the original model and shared by its forks, so that {@link #canFork()} does not create a binding
+     * on the calling thread, e.g., on a worker thread forking the SUL.
+     */
+    private final boolean canFork;
+
+    /**
      * The class object of the output signal produced by the step method.
      */
     private final Class<O> outputClass;
@@ -125,18 +131,27 @@ public class PythonModel<I, O> {
      * @throws JepException If there is an error initializing the Python interpreter or running the script.
      */
     public PythonModel(String initScript, Class<O> outputClass) throws JepException {
-        this(initScript, outputClass, new ThreadLocal<>(), new TimeMeasure(), new AtomicInteger(), "sul");
-        binding();
+        this.outputClass = outputClass;
+        this.initScript = initScript;
+        this.interpreters = new ThreadLocal<>();
+        this.simulationTime = new TimeMeasure();
+        this.forkCount = new AtomicInteger();
+        this.variable = "sul";
+        Binding binding = binding();
+        Object canForkObj = binding.interpreter().getValue(
+                "bool(" + variable + ".can_fork()) if hasattr(" + variable + ", 'can_fork') else False");
+        this.canFork = canForkObj instanceof Boolean declared && declared;
     }
 
     private PythonModel(String initScript, Class<O> outputClass, ThreadLocal<ThreadInterpreter> interpreters,
-                        TimeMeasure simulationTime, AtomicInteger forkCount, String variable) {
+                        TimeMeasure simulationTime, AtomicInteger forkCount, String variable, boolean canFork) {
         this.outputClass = outputClass;
         this.initScript = initScript;
         this.interpreters = interpreters;
         this.simulationTime = simulationTime;
         this.forkCount = forkCount;
         this.variable = variable;
+        this.canFork = canFork;
     }
 
     /**
@@ -146,7 +161,7 @@ public class PythonModel<I, O> {
      */
     public PythonModel<I, O> fork() {
         return new PythonModel<>(initScript, outputClass, interpreters, simulationTime, forkCount,
-                "sul_fork_" + forkCount.incrementAndGet());
+                "sul_fork_" + forkCount.incrementAndGet(), canFork);
     }
 
     /**
@@ -195,15 +210,12 @@ public class PythonModel<I, O> {
             Optional<PyCallable> exec = hasExecObj instanceof Boolean hasExec && hasExec
                     ? Optional.of(pysul.getAttr("exec", PyCallable.class))
                     : Optional.empty();
-            Object canForkObj = interp.getValue(
-                    "bool(" + variable + ".can_fork()) if hasattr(" + variable + ", 'can_fork') else False");
             Binding binding = new Binding(interp,
                     pysul.getAttr("pre", PyCallable.class),
                     pysul.getAttr("post", PyCallable.class),
                     pysul.getAttr("step", PyCallable.class),
                     pysul.getAttr("close", PyCallable.class),
-                    exec,
-                    canForkObj instanceof Boolean canFork && canFork);
+                    exec);
             threadInterpreter.bindings++;
             return binding;
         } catch (RuntimeException e) {
@@ -279,10 +291,11 @@ public class PythonModel<I, O> {
 
     /**
      * Returns true if the Python SUL has a method {@code can_fork()} returning {@code True}, i.e., its instances are
-     * independent of each other, whether they are created in the same thread or in different threads.
+     * independent of each other, whether they are created in the same thread or in different threads. This does not
+     * create a binding on the calling thread.
      */
     public boolean canFork() {
-        return binding().canFork();
+        return canFork;
     }
 
     /**
