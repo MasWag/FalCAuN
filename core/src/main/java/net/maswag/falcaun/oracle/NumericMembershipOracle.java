@@ -232,7 +232,7 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
                 requester.countEvaluation();
             }
             if (outcome.succeeded()) {
-                record(words.get(i), outcome.trace(), requester);
+                recordExecution(words.get(i), outcome.trace(), requester);
                 if (requester != null) {
                     requester.markPrefetched(words.get(i));
                 }
@@ -290,7 +290,7 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
         } catch (ExecutionException | RuntimeException e) {
             throw executionFailure(abstractInput, concreteInput, e);
         }
-        return record(abstractInput, trace, requester);
+        return recordExecution(abstractInput, trace, requester);
     }
 
     /**
@@ -301,8 +301,8 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
      * @param requester     the oracle requesting the execution, or null for a membership query
      * @return the abstract output word
      */
-    private Word<String> record(Word<String> abstractInput, IOSignal<List<Double>> trace,
-                                @Nullable RobustnessOracle requester) {
+    private Word<String> recordExecution(Word<String> abstractInput, IOSignal<List<Double>> trace,
+                                         @Nullable RobustnessOracle requester) {
         assert trace.size() == abstractInput.size();
 
         final Word<String> abstractOutput = Word.fromList(trace.stream().map(discretizer::mapOutput).toList());

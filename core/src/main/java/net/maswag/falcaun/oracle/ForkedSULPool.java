@@ -85,6 +85,11 @@ final class ForkedSULPool implements ThreadPool {
      */
     private final List<Thread> workers = Collections.synchronizedList(new ArrayList<>());
     private final AtomicInteger forkCount = new AtomicInteger();
+    /**
+     * The lock serializing the calls of {@link NumericSUL#fork()} by the worker threads, which is not necessarily
+     * thread-safe.
+     */
+    private final Object forkLock = new Object();
 
     /**
      * @param root        the SUL to fork. It must be forkable. It is not executed by the pool.
@@ -126,8 +131,7 @@ final class ForkedSULPool implements ThreadPool {
      */
     private MembershipOracle<List<Double>, Outcome> createFork(NumericSUL root) {
         final Object fork;
-        // fork() of the root SUL is not necessarily thread-safe
-        synchronized (root) {
+        synchronized (forkLock) {
             fork = root.fork();
         }
         if (!(fork instanceof NumericSUL numericFork)) {

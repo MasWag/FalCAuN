@@ -58,6 +58,6 @@ public class TimeMeasure {
     }
 
     public double getNanosecond() {
-        return this.accumulatedTime.get();
+        return (double) this.accumulatedTime.get();
     }
 }
