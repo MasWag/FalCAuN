@@ -57,12 +57,7 @@ public class EQSearchProblem extends AbstractIntegerProblem implements Evaluatio
     /** {@inheritDoc} */
     @Override
     public IntegerSolution evaluate(IntegerSolution integerSolution) {
-        WordBuilder<String> currentSample = new WordBuilder<>();
-        for (int i = 0; i < integerSolution.variables().size(); i++) {
-            int value = integerSolution.variables().get(i);
-            currentSample.append(symbolList.get(value));
-        }
-        DefaultQuery<String, Word<String>> query = new DefaultQuery<>(currentSample.toWord());
+        DefaultQuery<String, Word<String>> query = new DefaultQuery<>(decode(integerSolution));
         int oldCount = memOracle.getEvaluateCount();
         double robustness = memOracle.processQueryWithCost(query);
         evaluateCount += memOracle.getEvaluateCount() - oldCount;
@@ -75,6 +70,34 @@ public class EQSearchProblem extends AbstractIntegerProblem implements Evaluatio
             cexQuery = query;
         }
         return integerSolution;
+    }
+
+    /**
+     * Returns the input word represented by a solution.
+     */
+    Word<String> decode(IntegerSolution integerSolution) {
+        WordBuilder<String> word = new WordBuilder<>();
+        for (int i = 0; i < integerSolution.variables().size(); i++) {
+            int value = integerSolution.variables().get(i);
+            word.append(symbolList.get(value));
+        }
+        return word.toWord();
+    }
+
+    /**
+     * Executes the input words of the solutions in parallel if the SUL is executed in parallel, so that the following
+     * {@link #evaluate} calls are answered from the cache. The executions are counted as the evaluations of this
+     * problem.
+     *
+     * @param solutions the solutions to be evaluated
+     */
+    void prefetch(List<IntegerSolution> solutions) {
+        if (memOracle.getParallelism() <= 1) {
+            return;
+        }
+        int oldCount = memOracle.getEvaluateCount();
+        memOracle.prefetch(solutions.stream().map(this::decode).toList());
+        evaluateCount += memOracle.getEvaluateCount() - oldCount;
     }
 
     DefaultQuery<String, Word<String>> getCexQuery() {

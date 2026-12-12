@@ -40,6 +40,19 @@ public class EQSteadyStateGeneticAlgorithm extends SteadyStateGeneticAlgorithm<I
 
     /**
      * {@inheritDoc}
+     * <p>
+     * The input words of the population are executed in parallel if the SUL is executed in parallel. The steady-state
+     * GA evaluates the initial population and then one offspring in each iteration, so only the initial population
+     * benefits from the parallel execution. The evaluation itself is sequential, as in jMetal.
+     */
+    @Override
+    protected List<IntegerSolution> evaluatePopulation(List<IntegerSolution> population) {
+        problem.prefetch(population);
+        return super.evaluatePopulation(population);
+    }
+
+    /**
+     * {@inheritDoc}
      *
      * Create initial population only for the initial run
      */

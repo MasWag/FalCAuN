@@ -15,7 +15,11 @@ import java.util.concurrent.ExecutionException;
  * <p>
  * In addition to the step-wise execution defined by {@link SUL}, this interface supports
  * full-word execution through {@link #execute(Word)}.
+ * <p>
+ * If {@link #canFork()} returns {@code true}, {@link #fork()} must return a {@code NumericSUL}. Each fork is used by a
+ * single thread at a time and closed on that thread.
  *
+ * @see net.maswag.falcaun.oracle.NumericMembershipOracle#setParallelism(int)
  * @author Masaki Waga {@literal <masakiwaga@gmail.com>}
  */
 public interface NumericSUL extends SUL<List<Double>, IOSignalPiece<List<Double>>>, AutoCloseable {
@@ -52,12 +56,12 @@ public interface NumericSUL extends SUL<List<Double>, IOSignalPiece<List<Double>
      * Returns the number of the executions of the SUL.
      * <p>
      * What is counted as an execution is backend specific. Typically, it is the number of the sessions, i.e.,
-     * the calls of {@link #pre()} or {@link #execute(Word)}.
+     * the calls of {@link #pre()} or {@link #execute(Word)}. The executions of the forks of this SUL are included.
      */
     int getExecutionCount();
 
     /**
-     * Returns the execution time for the simulations
+     * Returns the execution time for the simulations. The execution time of the forks of this SUL is included.
      */
     double getSimulationTimeSecond();
 

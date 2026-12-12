@@ -43,7 +43,27 @@ public class GAEQOracle implements EquivalenceOracle.MealyEquivalenceOracle<Stri
         this(memOracle, length, maxEvaluations, selectionKind, populationSize, crossoverProb, mutationProbability, ltlOracle, new Random(0));
     }
 
+    /**
+     * Constructs a GA-based equivalence oracle with the given kind of the genetic algorithm.
+     * <p>
+     * With {@link GAKind#GENERATIONAL}, each generation is evaluated as a batch, which is executed in parallel if the
+     * SUL is executed in parallel ({@link NumericMembershipOracle#setParallelism(int)}). With
+     * {@link GAKind#STEADY_STATE} (the default of the other constructors), only the initial population is.
+     *
+     * @param kind the kind of the genetic algorithm
+     */
+    public GAEQOracle(RobustnessOracle memOracle, int length, int maxEvaluations, GASelectionKind selectionKind, int populationSize, double crossoverProb, double mutationProbability, PropertyOracle.MealyPropertyOracle<String, String, String> ltlOracle, GAKind kind) {
+        this(memOracle, length, maxEvaluations, selectionKind, populationSize, crossoverProb, mutationProbability, ltlOracle, new Random(0), kind);
+    }
+
     GAEQOracle(RobustnessOracle memOracle, int length, int maxEvaluations, GASelectionKind selectionKind, int populationSize, double crossoverProb, double mutationProbability, PropertyOracle.MealyPropertyOracle<String, String, String> ltlOracle, Random random) {
+        this(memOracle, length, maxEvaluations, selectionKind, populationSize, crossoverProb, mutationProbability, ltlOracle, random, GAKind.STEADY_STATE);
+    }
+
+    GAEQOracle(RobustnessOracle memOracle, int length, int maxEvaluations, GASelectionKind selectionKind, int populationSize, double crossoverProb, double mutationProbability, PropertyOracle.MealyPropertyOracle<String, String, String> ltlOracle, Random random, GAKind kind) {
+        if (kind == GAKind.GENERATIONAL && populationSize % 2 != 0) {
+            throw new IllegalArgumentException("The population size of the generational GA must be even: " + populationSize);
+        }
 
         this.problem = new EQSearchProblem(memOracle, length);
         this.random = random;
@@ -68,15 +88,26 @@ public class GAEQOracle implements EquivalenceOracle.MealyEquivalenceOracle<Stri
 
         // We use steady state GA because, otherwise, it converged to a suboptimal point. Perhaps we can improve by parameter tuning.
         // See also https://www.researchgate.net/post/Whats_the_difference_between_the_steady_state_genetic_algorithm_and_the_generational_genetic_algorithm
-        this.algorithm = new EQSteadyStateGeneticAlgorithm(
-                problem,
-                maxEvaluations,
-                populationSize,
-                crossoverOperator,
-                mutationOperator,
-                selection,
-                new SequentialSolutionListEvaluator<>(),
-                ltlOracle);
+        this.algorithm = switch (kind) {
+            case STEADY_STATE -> new EQSteadyStateGeneticAlgorithm(
+                    problem,
+                    maxEvaluations,
+                    populationSize,
+                    crossoverOperator,
+                    mutationOperator,
+                    selection,
+                    new SequentialSolutionListEvaluator<>(),
+                    ltlOracle);
+            case GENERATIONAL -> new EQGenerationalGeneticAlgorithm(
+                    problem,
+                    maxEvaluations,
+                    populationSize,
+                    crossoverOperator,
+                    mutationOperator,
+                    selection,
+                    new BatchSolutionListEvaluator(),
+                    ltlOracle);
+        };
     }
 
     /**

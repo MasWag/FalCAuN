@@ -3,7 +3,6 @@ package net.maswag.falcaun.python;
 import de.learnlib.exception.SULException;
 import de.learnlib.sul.SUL;
 import jep.JepException;
-import lombok.Getter;
 import net.automatalib.word.Word;
 import net.maswag.falcaun.signal.IODiscreteSignal;
 import net.maswag.falcaun.signal.IOSignal;
@@ -17,6 +16,7 @@ import java.io.Closeable;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -27,8 +27,10 @@ public class PythonNumericSUL implements NumericSUL, Closeable {
     @SuppressWarnings("rawtypes")
     protected final PythonModel<List<Double>, ArrayList> model;
 
-    @Getter
-    private int executionCount = 0;
+    /**
+     * The number of the executions of this SUL and its forks.
+     */
+    private final AtomicInteger executionCount;
 
     /**
      * @param initScript The Python script to initialize the model. It defines a
@@ -41,14 +43,34 @@ public class PythonNumericSUL implements NumericSUL, Closeable {
     public PythonNumericSUL(String initScript)
             throws JepException {
         this.model = new PythonModel<List<Double>, ArrayList>(initScript, ArrayList.class);
+        this.executionCount = new AtomicInteger();
+    }
+
+    /**
+     * Constructs a fork with a fork of the Python model, sharing the counters with the original SUL.
+     */
+    @SuppressWarnings("rawtypes")
+    private PythonNumericSUL(PythonModel<List<Double>, ArrayList> model, AtomicInteger executionCount) {
+        this.model = model;
+        this.executionCount = executionCount;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
+    public int getExecutionCount() {
+        return executionCount.get();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The SUL can be forked if the Python SUL declares it by {@code can_fork()} (see {@link PythonModel#canFork()}).
+     */
+    @Override
     public boolean canFork() {
-        return false;
+        return this.model.canFork();
     }
 
     /**
@@ -57,7 +79,7 @@ public class PythonNumericSUL implements NumericSUL, Closeable {
     @Override
     public void clear() {
         this.model.getSimulationTime().reset();
-        executionCount = 0;
+        executionCount.set(0);
     }
 
     /**
@@ -66,7 +88,7 @@ public class PythonNumericSUL implements NumericSUL, Closeable {
     @Override
     public void pre() {
         this.model.pre();
-        executionCount++;
+        executionCount.incrementAndGet();
     }
 
     /**
@@ -146,7 +168,10 @@ public class PythonNumericSUL implements NumericSUL, Closeable {
     @Nonnull
     @Override
     public SUL<List<Double>, IOSignalPiece<List<Double>>> fork() throws UnsupportedOperationException {
-        throw new UnsupportedOperationException();
+        if (!canFork()) {
+            throw new UnsupportedOperationException("The Python SUL does not declare can_fork()");
+        }
+        return new PythonNumericSUL(this.model.fork(), this.executionCount);
     }
 
     /**
