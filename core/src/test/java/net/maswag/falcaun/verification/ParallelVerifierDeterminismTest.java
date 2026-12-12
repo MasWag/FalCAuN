@@ -147,4 +147,49 @@ class ParallelVerifierDeterminismTest {
         assertEquals(forks + 1, closed.size());
         assertEquals("root", closed.get(closed.size() - 1));
     }
+
+    /**
+     * Closes the verifier on an interrupted thread and checks that the SUL is closed with the interrupt status
+     * cleared, and that the interrupt status is restored.
+     */
+    private static void checkCloseOfInterruptedCaller(NumericSULVerifier verifier, ForkableCountingSUL sul)
+            throws Exception {
+        Thread.currentThread().interrupt();
+        try {
+            verifier.close();
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals("root", sul.getShared().getClosedSULs().get(sul.getShared().getClosedSULs().size() - 1));
+        assertFalse(sul.getShared().isRootClosedWhileInterrupted());
+        assertEquals(sul.getShared().getForkCount().get(), sul.getShared().getClosingThreads().size());
+    }
+
+    private static NumericSULVerifier cornerCaseVerifier(ForkableCountingSUL sul, int parallelism) {
+        NumericSULMapper mapper = new NumericSULMapper(INPUT_MAPPER, LARGEST, OUTPUT_MAPPER, new SimpleSignalMapper());
+        List<TemporalLogic.STLCost> properties =
+                List.of(new STLFactory().parse("[] (output(0) <= 3.5)", INPUT_MAPPER, OUTPUT_MAPPER, LARGEST));
+        NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, new StaticSTLList<>(properties), mapper);
+        verifier.setParallelism(parallelism);
+        verifier.addCornerCaseEQOracle(LENGTH, LENGTH / 2);
+        return verifier;
+    }
+
+    @Test
+    void interruptedCallerClosesTheSULWithoutForks() throws Exception {
+        ForkableCountingSUL sul = new ForkableCountingSUL(5.0, 0, null);
+        // The pool of the forks is never created
+        checkCloseOfInterruptedCaller(cornerCaseVerifier(sul, 4), sul);
+        assertEquals(0, sul.getShared().getForkCount().get());
+    }
+
+    @Test
+    void interruptedCallerClosesTheSULAfterItsForks() throws Exception {
+        ForkableCountingSUL sul = new ForkableCountingSUL(5.0, 0, null);
+        NumericSULVerifier verifier = cornerCaseVerifier(sul, 4);
+        verifier.run();
+        assertTrue(sul.getShared().getForkCount().get() > 0);
+        checkCloseOfInterruptedCaller(verifier, sul);
+    }
 }

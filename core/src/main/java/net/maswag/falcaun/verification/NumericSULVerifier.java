@@ -405,12 +405,13 @@ public class NumericSULVerifier implements AutoCloseable {
      * {@inheritDoc}
      * <p>
      * The forks of the SUL ({@link #setParallelism(int)}) and the SUL itself, e.g., the MATLAB engine or the Python
-     * interpreter, are closed. The SUL is closed after all its forks are closed: this method waits for the forks even
-     * if the calling thread is interrupted, and then restores the interrupt status.
+     * interpreter, are closed. The SUL is closed after all its forks are closed. The forks and the SUL are closed with
+     * the interrupt status of the calling thread cleared, so that their interruptible cleanup is not cut short; the
+     * interrupt status is restored at the end.
      */
     @Override
     public void close() throws Exception {
-        boolean interrupted = false;
+        boolean interrupted = Thread.interrupted();
         try {
             this.memOracle.close();
             while (this.memOracle.hasOpenForks()) {
@@ -419,6 +420,7 @@ public class NumericSULVerifier implements AutoCloseable {
                 this.memOracle.close();
             }
         } finally {
+            interrupted |= Thread.interrupted();
             try {
                 this.sul.close();
             } finally {

@@ -50,6 +50,11 @@ public class ForkableCountingSUL implements NumericSUL {
         @Getter
         private final List<String> closedSULs = Collections.synchronizedList(new ArrayList<>());
         /**
+         * Whether the interrupt status was set when the original SUL was closed.
+         */
+        @Getter
+        private volatile boolean rootClosedWhileInterrupted = false;
+        /**
          * The number of the successful forks.
          */
         @Getter
@@ -172,5 +177,8 @@ public class ForkableCountingSUL implements NumericSUL {
             shared.closingThreads.add(Thread.currentThread().getName());
         }
         shared.closedSULs.add(isFork ? "fork" : "root");
+        if (!isFork) {
+            shared.rootClosedWhileInterrupted = Thread.currentThread().isInterrupted();
+        }
     }
 }
