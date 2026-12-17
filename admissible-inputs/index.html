@@ -502,6 +502,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../best-observed-inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Best observed inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../faq/" class="md-nav__link">
         
   
@@ -677,7 +704,7 @@
 <li><code>canTerminateEarly()</code> returns <code>true</code>.</li>
 <li><code>isTerminated()</code> returns whether the system has terminated in the current session. It is called after each <code>step</code>.</li>
 </ul>
-<p>The output of the terminating input is kept, and the following inputs are not executed. Their abstract outputs are ⊥, and the robustness is of the executed inputs. An error of the simulator is not a termination. It must be reported by an exception.</p>
+<p>The output of the terminating input is kept, and the following inputs are not executed. Their abstract outputs are ⊥, and the robustness is of the executed inputs. The <a href="../best-observed-inputs/">best observed inputs</a> also have only the executed inputs. An error of the simulator is not a termination. It must be reported by an exception.</p>
 <p>A SUL overriding <code>execute</code> for batch execution can override <code>executePrefix</code>, which returns the trace of the executed inputs and whether the system terminated. <code>execute</code> itself does not check the termination. A <code>ContinuousNumericSUL</code> that can terminate early must override <code>executePrefix</code> to keep the timestamps of the observations.</p>
 <p>For a SUL in Python, add a method <code>is_terminated</code> to the class <code>SUL</code>:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">SUL</span><span class="p">:</span>
