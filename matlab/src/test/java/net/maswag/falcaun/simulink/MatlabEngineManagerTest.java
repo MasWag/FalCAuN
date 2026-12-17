@@ -28,10 +28,12 @@ class MatlabEngineManagerTest {
 
     @Test
     void generateUniqueNamesAreDistinct() {
+        // Independent random suffixes of 24 bits would almost certainly collide for this number of names
+        final int count = 100_000;
         Set<String> names = Stream.generate(MatlabEngineManager::generateUniqueName)
-            .limit(1000)
+            .limit(count)
             .collect(Collectors.toSet());
-        assertEquals(1000, names.size(), "All generated names should be distinct");
+        assertEquals(count, names.size(), "All generated names should be distinct");
     }
 
     @Test
