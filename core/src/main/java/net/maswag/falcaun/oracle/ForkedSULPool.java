@@ -11,7 +11,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.automatalib.word.Word;
 import net.maswag.falcaun.NumericSUL;
-import net.maswag.falcaun.signal.IOSignal;
+import net.maswag.falcaun.PrefixExecution;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -41,14 +41,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Slf4j
 final class ForkedSULPool implements ThreadPool {
     /**
-     * The outcome of an execution: either a trace or a failure.
+     * The outcome of an execution: either an execution result or a failure.
      *
-     * @param trace   the trace if the execution succeeded
-     * @param failure the cause if the execution failed
+     * @param execution the result if the execution succeeded, including the case that the system terminated early
+     * @param failure   the cause if the execution failed
      */
-    record Outcome(@Nullable IOSignal<List<Double>> trace, @Nullable Exception failure) {
+    record Outcome(@Nullable PrefixExecution execution, @Nullable Exception failure) {
         boolean succeeded() {
-            return trace != null;
+            return execution != null;
         }
     }
 
@@ -73,7 +73,7 @@ final class ForkedSULPool implements ThreadPool {
                     if (fork == null) {
                         fork = forkFactory.get();
                     }
-                    query.answer(new Outcome(fork.execute(query.getInput()), null));
+                    query.answer(new Outcome(NumericMembershipOracle.executePrefix(fork, query.getInput()), null));
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     query.answer(new Outcome(null, e));

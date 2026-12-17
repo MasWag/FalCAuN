@@ -4,8 +4,8 @@ import de.learnlib.exception.SULException;
 import de.learnlib.sul.SUL;
 import jep.JepException;
 import net.automatalib.word.Word;
-import net.automatalib.word.WordBuilder;
 import net.maswag.falcaun.ContinuousNumericSUL;
+import net.maswag.falcaun.PrefixExecution;
 import net.maswag.falcaun.signal.ExtendedIOSignalPiece;
 import net.maswag.falcaun.signal.IOContinuousSignal;
 import net.maswag.falcaun.signal.IOSignalPiece;
@@ -36,6 +36,11 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     @SuppressWarnings("rawtypes")
     protected final PythonModel<List<Double>, ArrayList> model;
     protected Signal inputSignal = null;
+    /**
+     * The index of the step of the first observation in the current step-wise execution, or null before it.
+     */
+    @Nullable
+    private Integer firstStep = null;
 
     /**
      * The number of the executions of this SUL and its forks.
@@ -93,6 +98,31 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     }
 
     /**
+     * {@inheritDoc}
+     * <p>
+     * The SUL can terminate early if the Python SUL has a method {@code is_terminated()} (see
+     * {@link PythonModel#isTerminated()}).
+     */
+    @Override
+    public boolean canTerminateEarly() {
+        return this.model.canTerminateEarly();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws SULException if {@code is_terminated()} of the Python SUL fails
+     */
+    @Override
+    public boolean isTerminated() throws SULException {
+        try {
+            return this.model.isTerminated();
+        } catch (JepException e) {
+            throw new SULException(e);
+        }
+    }
+
+    /**
      * Clear the executionCount and the time measure.
      */
     @Override
@@ -107,6 +137,7 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     @Override
     public void pre() {
         inputSignal = new Signal(signalStep);
+        firstStep = null;
         this.model.pre();
         executionCount.incrementAndGet();
     }
@@ -130,7 +161,10 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
      *         values.
      * @throws IllegalStateException if the shape of the array is unexpected.
      */
-    private ValueWithTime<List<Double>> constructValueWithTime(@SuppressWarnings("rawtypes") ArrayList<?> ary) {
+    private ValueWithTime<List<Double>> constructValueWithTime(@Nullable @SuppressWarnings("rawtypes") ArrayList<?> ary) {
+        if (ary == null) {
+            throw new IllegalArgumentException("The Python SUL returned no observations.");
+        }
         // Convert the raw list to a typed list with runtime type checking
         List<List<Double>> data = ary.stream().map(e1 -> {
                 Stream<?> s = List.class.cast(e1).stream();
@@ -159,12 +193,16 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
      * Make one step on the SUL in Python.
      * The step function in Python must return a 2D NumPy array
      * whose first column is the timestamp and whose remaining columns are the output values.
+     * It may have all the observations from the beginning or only the new ones.
+     * The output is the last observation of the step, as in {@link #execute(Word)}.
      *
      * @param inputSignal The input signal to the SUL
      * @return output of SUL
      *
      * @throws SULException
      *         if the input symbol cannot be executed on the SUL
+     * @throws IllegalArgumentException
+     *         if the SUL returned no observations of the step
      */
     @Nullable
     @Override
@@ -173,18 +211,68 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
         if (inputSignal == null) {
             return null;
         }
-        this.inputSignal.add(inputSignal);
-
-        ArrayList<?> ret;
+        final List<List<Double>> observations;
         try {
-            ret = this.model.step(inputSignal);
+            observations = observeStep(inputSignal).getValues();
         } catch (JepException e) {
             throw new SULException(e);
         }
+        return new ExtendedIOSignalPiece<>(inputSignal, observations.get(observations.size() - 1), observations);
+    }
 
-        var values = constructValueWithTime(ret);
-        double endTime = getCurrentTime();
-        return new ExtendedIOSignalPiece<>(inputSignal, values, endTime - this.signalStep, endTime);
+    /**
+     * Executes one step and returns its observations. The Python SUL may return all the observations from the beginning
+     * or only the new ones.
+     *
+     * @throws IllegalArgumentException if the SUL returned no observations of the step
+     */
+    private ValueWithTime<List<Double>> observeStep(List<Double> input) throws JepException {
+        this.inputSignal.add(input);
+        final ValueWithTime<List<Double>> values = constructValueWithTime(this.model.step(input));
+        // Use the same steps as IOContinuousSignal, which start from the step of the first observation
+        if (firstStep == null) {
+            firstStep = ValueWithTime.stepIndex(values.getTimestamps().get(0), this.signalStep);
+        }
+        final ValueWithTime<List<Double>> observations =
+                values.valuesInStep(firstStep + this.inputSignal.size() - 1, this.signalStep);
+        if (observations.isEmpty()) {
+            throw new IllegalArgumentException("The Python SUL returned no observations of the last input.");
+        }
+        return observations;
+    }
+
+    /**
+     * The result of {@link #executeStepwise(Word, boolean)}.
+     */
+    private record StepwiseExecution(IOContinuousSignal<List<Double>> signal, boolean terminated) {
+    }
+
+    /**
+     * Executes the inputs by {@code step}.
+     *
+     * @param untilTermination whether to stop if the system terminates before all the inputs are executed
+     */
+    private StepwiseExecution executeStepwise(Word<List<Double>> inputSignal, boolean untilTermination) throws ExecutionException {
+        final List<Double> timestamps = new ArrayList<>();
+        final List<List<Double>> values = new ArrayList<>();
+        int executed = 0;
+        boolean terminated = false;
+
+        pre();
+        try {
+            while (!terminated && executed < inputSignal.size()) {
+                final ValueWithTime<List<Double>> observations = observeStep(inputSignal.getSymbol(executed));
+                timestamps.addAll(observations.getTimestamps());
+                values.addAll(observations.getValues());
+                executed++;
+                terminated = untilTermination && this.model.isTerminated();
+            }
+        } catch (JepException exc) {
+            throw new ExecutionException(exc);
+        } finally {
+            post();
+        }
+        return new StepwiseExecution(constructSignal(inputSignal.prefix(executed), new ValueWithTime<>(timestamps, values)), terminated);
     }
 
     /**
@@ -200,35 +288,56 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     @Override
     public IOContinuousSignal<List<Double>> execute(@Nonnull Word<List<Double>> inputSignal)
             throws InterruptedException, ExecutionException {
-        @SuppressWarnings("rawtypes")
-        ArrayList<?> ret = null;
-
+        // Use exec() if it is available in the model for batch processing.
+        // Otherwise, use step() for each input signal.
+        if (!this.model.hasExec()) {
+            return executeStepwise(inputSignal, false).signal();
+        }
+        final ArrayList<?> ret;
         pre();
         try {
-            // Use exec() if it is available in the model for batch processing.
-            // Otherwise, use step() for each input signal.
-            if (this.model.hasExec()) {
-                this.inputSignal.addAll(inputSignal);
-                ret = this.model.exec(inputSignal.asList());
-            } else {
-                for (var e : inputSignal) {
-                    this.inputSignal.add(e);
-                    ret = this.model.step(e);
-                }
-            }
+            this.inputSignal.addAll(inputSignal);
+            ret = this.model.exec(inputSignal.asList());
         } catch (JepException exc) {
             throw new ExecutionException(exc);
         } finally {
             post();
         }
+        return constructSignal(inputSignal, constructValueWithTime(ret));
+    }
 
-        var values = constructValueWithTime(ret);
-
-        WordBuilder<List<Double>> builder = new WordBuilder<>();
-        for (int i = 0; i < inputSignal.size(); i++) {
-            builder.add(values.at(i * this.signalStep));
+    /**
+     * {@inheritDoc}
+     * <p>
+     * If the Python model has an {@code is_terminated} method, the inputs are executed by {@code step} even if the model
+     * has an {@code exec} method, because {@code exec} does not tell how many inputs were executed. Each step
+     * must have at least one observation, which does not have to be at the end of the step. The empty word is
+     * not executed.
+     */
+    @Override
+    public PrefixExecution executePrefix(@Nonnull Word<List<Double>> inputSignal)
+            throws InterruptedException, ExecutionException {
+        if (inputSignal.isEmpty()) {
+            return new PrefixExecution(new IOContinuousSignal<>(Word.epsilon(), Word.epsilon(), new ValueWithTime<>(), this.signalStep), false);
         }
-        return new IOContinuousSignal<>(inputSignal, builder.toWord(), values, this.signalStep);
+        if (!canTerminateEarly()) {
+            return new PrefixExecution(execute(inputSignal), false);
+        }
+        final StepwiseExecution execution = executeStepwise(inputSignal, true);
+        return new PrefixExecution(execution.signal(), execution.terminated());
+    }
+
+    /**
+     * Constructs the input/output signal of an execution.
+     *
+     * @param inputSignal the executed inputs
+     * @param values      the observations of the inputs
+     * @throws IllegalArgumentException if the observations are not consistent with the inputs, e.g., if the system
+     *                                  terminated without any observation of the last input
+     */
+    private IOContinuousSignal<List<Double>> constructSignal(Word<List<Double>> inputSignal, ValueWithTime<List<Double>> values) {
+        return new IOContinuousSignal<>(inputSignal, Word.fromList(values.sample(inputSignal.size(), this.signalStep)),
+                values, this.signalStep);
     }
 
     /**

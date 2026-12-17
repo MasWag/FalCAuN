@@ -19,6 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * The model is expected to have methods {@code pre()}, {@code post()}, {@code step(I inputSignal) -> O}, and {@code close()}.
  * If the model has an {@code exec(List<I> inputSignals) -> List<O>} method,
  * NumericSUL can be used to execute a batch of input signals for optimization.
+ * If the system can terminate before all the inputs are executed, the model has an {@code is_terminated() -> bool} method
+ * (see {@link #isTerminated()}).
  * This class uses Jep library to interact with Python.
  * <p>
  * A {@link SharedInterpreter} can be used only by the thread that created it. Therefore, each thread using this
@@ -96,6 +98,11 @@ public class PythonModel<I, O> {
     private final boolean canFork;
 
     /**
+     * Whether the Python SUL has a method {@code is_terminated()}. It is evaluated once as {@link #canFork}.
+     */
+    private final boolean canTerminateEarly;
+
+    /**
      * The class object of the output signal produced by the step method.
      */
     private final Class<O> outputClass;
@@ -139,10 +146,13 @@ public class PythonModel<I, O> {
         this.variable = "sul";
         Binding binding = binding();
         final boolean declared;
+        final boolean terminable;
         try {
             Object canForkObj = binding.interpreter().getValue(
                     "bool(" + variable + ".can_fork()) if hasattr(" + variable + ", 'can_fork') else False");
             declared = canForkObj instanceof Boolean value && value;
+            Object hasIsTerminatedObj = binding.interpreter().getValue("callable(getattr(" + variable + ", 'is_terminated', None))");
+            terminable = hasIsTerminatedObj instanceof Boolean value && value;
         } catch (RuntimeException e) {
             // Close the binding so that the interpreter of this thread does not leak
             try {
@@ -153,10 +163,12 @@ public class PythonModel<I, O> {
             throw e;
         }
         this.canFork = declared;
+        this.canTerminateEarly = terminable;
     }
 
     private PythonModel(String initScript, Class<O> outputClass, ThreadLocal<ThreadInterpreter> interpreters,
-                        TimeMeasure simulationTime, AtomicInteger forkCount, String variable, boolean canFork) {
+                        TimeMeasure simulationTime, AtomicInteger forkCount, String variable, boolean canFork,
+                        boolean canTerminateEarly) {
         this.outputClass = outputClass;
         this.initScript = initScript;
         this.interpreters = interpreters;
@@ -164,6 +176,7 @@ public class PythonModel<I, O> {
         this.forkCount = forkCount;
         this.variable = variable;
         this.canFork = canFork;
+        this.canTerminateEarly = canTerminateEarly;
     }
 
     /**
@@ -173,7 +186,7 @@ public class PythonModel<I, O> {
      */
     public PythonModel<I, O> fork() {
         return new PythonModel<>(initScript, outputClass, interpreters, simulationTime, forkCount,
-                "sul_fork_" + forkCount.incrementAndGet(), canFork);
+                "sul_fork_" + forkCount.incrementAndGet(), canFork, canTerminateEarly);
     }
 
     /**
@@ -308,6 +321,28 @@ public class PythonModel<I, O> {
      */
     public boolean canFork() {
         return canFork;
+    }
+
+    /**
+     * Returns true if the Python SUL has a method {@code is_terminated()}. This does not create a binding on the calling
+     * thread.
+     */
+    public boolean canTerminateEarly() {
+        return canTerminateEarly;
+    }
+
+    /**
+     * Call the {@code is_terminated} method of the Python SUL model if it exists. It returns whether the system
+     * terminated since the last call of {@code pre}, i.e., {@code step} must not be called any more. It is called after
+     * each {@code step}, whose output is still a genuine observation.
+     *
+     * @return the truth value returned by {@code is_terminated}, or false if the Python SUL does not have it
+     * @throws JepException if an error occurs while calling the Python method.
+     */
+    public boolean isTerminated() throws JepException {
+        // We evaluate the truth value in Python because it is not necessarily a Python bool, e.g., numpy.bool_
+        return canTerminateEarly
+                && binding().interpreter().getValue("bool(" + variable + ".is_terminated())", Boolean.class);
     }
 
     /**

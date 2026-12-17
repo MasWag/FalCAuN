@@ -7,6 +7,7 @@ import de.learnlib.mapper.MappedSUL;
 import net.automatalib.alphabet.Alphabet;
 import net.maswag.falcaun.NumericSUL;
 import net.maswag.falcaun.abstraction.SignalDiscretizer;
+import net.maswag.falcaun.oracle.AdmissibleLanguage;
 import net.maswag.falcaun.oracle.EvaluationCountable;
 import net.maswag.falcaun.oracle.GAEQOracle;
 import net.maswag.falcaun.oracle.GAKind;
@@ -53,6 +54,24 @@ public class NumericSULVerifier implements AutoCloseable {
      * @param signalDiscretizer     The I/O mapper between the abstract and concrete signals.
      */
     public NumericSULVerifier(NumericSUL sul, double signalStep, AdaptiveSTLUpdater<List<Double>> properties, SignalDiscretizer signalDiscretizer) {
+        this(sul, signalStep, properties, signalDiscretizer, AdmissibleLanguage.unrestricted(signalDiscretizer.constructAbstractAlphabet()));
+    }
+
+    /**
+     * Constructs a verifier of a system that can execute only the input words in an admissible language.
+     * <p>
+     * The SUL never executes an input word outside the language, and the properties are verified only for the words in
+     * the language. The equivalence oracles guided by the robustness (hill climbing, simulated annealing, mutate-select,
+     * and genetic algorithms) and the random-walk equivalence oracle do not support a restricted language yet.
+     *
+     * @param sul                The system under test.
+     * @param signalStep         The signal step in the simulation
+     * @param properties         The LTL properties to be verified
+     * @param signalDiscretizer  The I/O mapper between the abstract and concrete signals.
+     * @param admissibleLanguage The language of the abstract input words that can be executed by {@code sul}
+     */
+    public NumericSULVerifier(NumericSUL sul, double signalStep, AdaptiveSTLUpdater<List<Double>> properties, SignalDiscretizer signalDiscretizer,
+                              AdmissibleLanguage<String> admissibleLanguage) {
         log.debug("Initialize numeric SUL verifier with signalStep: {}, properties: {}", signalStep, properties);
         this.sul = sul;
         this.signalStep = signalStep;
@@ -64,18 +83,36 @@ public class NumericSULVerifier implements AutoCloseable {
         SUL<List<Double>, IOSignalPiece<List<Double>>> cachedSUL = createTreeCache(concreteInputAlphabet, sul);
         SUL<String, String> mappedSUL = createTreeCache(abstractInputAlphabet, new MappedSUL<>(signalDiscretizer, cachedSUL));
         // create a regular membership oracle
-        this.memOracle = new NumericMembershipOracle(sul, this.signalDiscretizer);
+        this.memOracle = new NumericMembershipOracle(sul, this.signalDiscretizer, admissibleLanguage);
         properties.setMemOracle(memOracle);
         verifier = new BlackBoxVerifier<>(this.memOracle, mappedSUL, properties, abstractInputAlphabet);
     }
 
     /**
+     * @return the language of the abstract input words that can be executed by the SUL
+     */
+    public AdmissibleLanguage<String> getAdmissibleLanguage() {
+        return this.memOracle.getAdmissibleLanguage();
+    }
+
+    private boolean isRestricted() {
+        return !getAdmissibleLanguage().isUnrestricted(signalDiscretizer.constructAbstractAlphabet());
+    }
+
+    /**
      * Add an equivalence oracle guided by the robustness of the given cost function.
      * The SUL executions and their caches are shared with the membership oracle.
+     *
+     * @throws UnsupportedOperationException if the admissible language is restricted. These oracles generate input words
+     *                                       without considering the admissibility, but the robustness is not defined for
+     *                                       the words not admissible.
      */
     void addRobustnessEqOracle(Function<IOSignal<List<Double>>, Double> costFunc,
                                Function<RobustnessOracle,
                                        ? extends EvaluationCountable.MealyEquivalenceOracle<String, String>> constructor) {
+        if (isRestricted()) {
+            throw new UnsupportedOperationException("The equivalence oracles guided by the robustness do not support a restricted admissible language yet");
+        }
         RobustnessOracle oracle = this.memOracle.registerCostFunction(costFunc);
         EvaluationCountable.MealyEquivalenceOracle<String, String> eqOracle = constructor.apply(oracle);
         evaluationCountables.add(eqOracle);
@@ -94,7 +131,16 @@ public class NumericSULVerifier implements AutoCloseable {
         this.verifier.addRandomWordEQOracle(minLength, maxLength, maxTests, random, batchSize);
     }
 
+    /**
+     * Add an equivalence oracle by random walks.
+     *
+     * @throws UnsupportedOperationException if the admissible language is restricted or the SUL can terminate early.
+     *                                       This oracle executes the SUL step by step without considering them.
+     */
     public void addRandomWalkEQOracle(double restartProbability, long maxSteps, Random random) {
+        if (isRestricted() || sul.canTerminateEarly()) {
+            throw new UnsupportedOperationException("The random-walk equivalence oracle supports neither a restricted admissible language nor a SUL that can terminate early yet");
+        }
         this.verifier.addRandomWalkEQOracle(restartProbability, maxSteps, random);
     }
 

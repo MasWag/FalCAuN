@@ -7,7 +7,7 @@ import net.automatalib.word.Word;
 import org.apache.commons.math3.util.Pair;
 
 import java.util.*;
-import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -24,13 +24,16 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
     /**
      * Constructor for the continuous signal.
      * <p>
-     * The input and output signals must have the same length. The continuous output signal values must be left-right inclusive.
+     * The input and output signals must have the same length. The continuous output signal must have an observation in
+     * each step, i.e., between the previous input (exclusive) and the input (inclusive). It does not have to be at the
+     * end of the step, e.g., because of the sampling of the system or because the system terminated during the last step.
      * </p>
      *
      * @param inputSignal            the input signal
      * @param outputSignal           the output signal
      * @param continuousOutputSignal the continuous output signal values with time stamps
      * @param signalStep             the time between each element of inputSignal and outputSignal
+     * @throws IllegalArgumentException if the lengths or the observations of the signals are not consistent
      */
     public IOContinuousSignal(Word<I> inputSignal, Word<I> outputSignal, ValueWithTime<I> continuousOutputSignal, double signalStep) {
         super(inputSignal, outputSignal);
@@ -40,12 +43,64 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
         if (inputSignal.isEmpty() != continuousOutputSignal.isEmpty()) {
             throw new IllegalArgumentException("The input signal and the continuous output signal must be both empty or non-empty");
         }
-        if (!inputSignal.isEmpty() && inputSignal.size() - 1 != Math.floor(continuousOutputSignal.duration() / signalStep)) {
-            log.error("Inconsistent duration is detected: inputSignal.size() = " + inputSignal.size() + ", signalStep = " + signalStep + ", continuousOutputSignal.duration() = " + continuousOutputSignal.duration());
-            throw new IllegalArgumentException("The duration of the continuous output signal must be consistent with the input signal");
+        if (!inputSignal.isEmpty() && !isConsistent(inputSignal.size(), continuousOutputSignal, signalStep)) {
+            log.error("Inconsistent observations are detected: inputSignal.size() = " + inputSignal.size() + ", signalStep = " + signalStep + ", continuousOutputSignal.duration() = " + continuousOutputSignal.duration());
+            throw new IllegalArgumentException("The continuous output signal must have an observation in each step of the input signal");
         }
         this.continuousOutputSignal = continuousOutputSignal;
         this.signalStep = signalStep;
+    }
+
+    /**
+     * Returns whether each step has an observation and the signal is not longer than the steps. The boundaries of the
+     * steps are the same as {@link ValueWithTime#stream(double)}.
+     */
+    private static boolean isConsistent(int size, ValueWithTime<?> signal, double signalStep) {
+        final int firstStep = ValueWithTime.stepIndex(signal.timestamps.get(0), signalStep);
+        final long observedSteps = signal.timestamps.stream()
+                .map(timestamp -> ValueWithTime.stepIndex(timestamp, signalStep))
+                .filter(step -> step < firstStep + size).distinct().count();
+        return observedSteps == size && Math.floor(ValueWithTime.steps(signal.duration(), signalStep)) < size;
+    }
+
+    /**
+     * Constructor for the sub-signal from {@code fromIndex} (inclusive) to {@code toIndex} (exclusive).
+     * <p>
+     * The observations are selected by the steps they belong to. The timestamps are kept. The first step has only its
+     * last observation unless {@code fromIndex} is zero, because the observations before it are between the previous
+     * step and this step.
+     *
+     * @throws IllegalArgumentException if there is no observation in the first or the last step
+     */
+    private IOContinuousSignal(IOContinuousSignal<I> signal, int fromIndex, int toIndex) {
+        super(signal.inputSignal.subWord(fromIndex, toIndex), signal.outputSignal.subWord(fromIndex, toIndex));
+        this.signalStep = signal.signalStep;
+        if (fromIndex == toIndex) {
+            this.continuousOutputSignal = new ValueWithTime<>(); // We use the empty values
+            return;
+        }
+        final List<Double> timestamps = signal.continuousOutputSignal.timestamps;
+        // The signal may be a sub-signal of another signal, whose first step is not at 0
+        final int firstStep = ValueWithTime.stepIndex(timestamps.get(0), signalStep);
+        final int end = endOfStep(timestamps, firstStep + toIndex - 1);
+        final int begin = fromIndex == 0 ? 0 : endOfStep(timestamps, firstStep + fromIndex);
+        this.continuousOutputSignal = new ValueWithTime<>(timestamps.subList(begin, end + 1),
+                signal.continuousOutputSignal.values.subList(begin, end + 1));
+    }
+
+    /**
+     * Returns the index of the last observation of the given step.
+     */
+    private int endOfStep(List<Double> timestamps, int step) {
+        for (int i = timestamps.size() - 1; i >= 0; i--) {
+            final int current = ValueWithTime.stepIndex(timestamps.get(i), signalStep);
+            if (current == step) {
+                return i;
+            } else if (current < step) {
+                break;
+            }
+        }
+        throw new IllegalArgumentException("There is no observation in step " + step);
     }
 
     /**
@@ -72,70 +127,26 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
 
     @Override
     public List<IOSignal<I>> prefixes(boolean longestFirst) {
-        Queue<Word<I>> inputPrefixes = new LinkedList<>(inputSignal.prefixes(longestFirst));
-        Queue<Word<I>> outputPrefixes = new LinkedList<>(outputSignal.prefixes(longestFirst));
-        List<IOSignal<I>> result = new ArrayList<>();
-
-        while (!inputPrefixes.isEmpty()) {
-            Word<I> inputPrefix = inputPrefixes.poll();
-            if (inputPrefix.isEmpty()) {
-                result.add(new IOContinuousSignal<>(inputPrefix,
-                        Objects.requireNonNull(outputPrefixes.poll()),
-                        new ValueWithTime<>(), // We use the empty values
-                        signalStep));
-            } else {
-                // The first signal is at 0
-                double endTime = signalStep * (inputPrefix.size() - 1);
-                int i = Collections.binarySearch(continuousOutputSignal.timestamps, endTime);
-                int index = i >= 0 ? i : i <= -continuousOutputSignal.size() - 1 ? continuousOutputSignal.size() - 1 : -i - 1;
-                endTime = continuousOutputSignal.timestamps.get(index);
-                result.add(new IOContinuousSignal<>(inputPrefix,
-                        Objects.requireNonNull(outputPrefixes.poll()),
-                        continuousOutputSignal.range(Double.NEGATIVE_INFINITY, endTime),
-                        signalStep));
-            }
-        }
-        return result;
+        return lengths(longestFirst).<IOSignal<I>>mapToObj(length -> new IOContinuousSignal<>(this, 0, length)).toList();
     }
 
     @Override
     public List<IOSignal<I>> suffixes(boolean longestFirst) {
-        double endTime = Double.POSITIVE_INFINITY;
-        Queue<Word<I>> inputSuffixes = new LinkedList<>(inputSignal.suffixes(longestFirst));
-        Queue<Word<I>> outputSuffixes = new LinkedList<>(outputSignal.suffixes(longestFirst));
-        List<IOSignal<I>> result = new ArrayList<>();
+        return lengths(longestFirst).mapToObj(this::suffix).toList();
+    }
 
-        while (!inputSuffixes.isEmpty()) {
-            Word<I> inputSuffix = inputSuffixes.poll();
-            if (inputSuffix.isEmpty()) {
-                result.add(new IOContinuousSignal<>(inputSuffix,
-                        Objects.requireNonNull(outputSuffixes.poll()),
-                        new ValueWithTime<>(), // We use the empty values
-                        signalStep));
-            } else {
-                // The first signal is at 0
-                double beginTime = signalStep * (inputSignal.size() - inputSuffix.size());
-                result.add(new IOContinuousSignal<>(inputSuffix,
-                        Objects.requireNonNull(outputSuffixes.poll()),
-                        continuousOutputSignal.range(beginTime, endTime, true, true),
-                        signalStep));
-            }
-        }
-        return result;
+    private IntStream lengths(boolean longestFirst) {
+        return IntStream.rangeClosed(0, size()).map(length -> longestFirst ? size() - length : length);
     }
 
     @Override
     public IOSignal<I> suffix(int suffixLen) {
-        double beginTime = signalStep * (inputSignal.size() - suffixLen);
-        return new IOContinuousSignal<>(inputSignal.suffix(suffixLen), outputSignal.suffix(suffixLen),
-                continuousOutputSignal.range(beginTime, Double.POSITIVE_INFINITY, true, true), signalStep);
+        return new IOContinuousSignal<>(this, size() - suffixLen, size());
     }
 
     @Override
     public IOSignal<I> subWord(int fromIndex) {
-        double beginTime = signalStep * fromIndex;
-        return new IOContinuousSignal<>(inputSignal.subWord(fromIndex), outputSignal.subWord(fromIndex),
-                continuousOutputSignal.range(beginTime, Double.POSITIVE_INFINITY, true, true), signalStep);
+        return new IOContinuousSignal<>(this, fromIndex, size());
     }
 
     /**
@@ -143,10 +154,6 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
      */
     @Override
     public IOSignal<I> subWord(int fromIndex, int toIndex) {
-        double beginTime = signalStep * fromIndex;
-        double endTime = signalStep * (toIndex - 1);
-        return new IOContinuousSignal<>(inputSignal.subWord(fromIndex, toIndex),
-                outputSignal.subWord(fromIndex, toIndex),
-                continuousOutputSignal.range(beginTime, endTime, true, true), signalStep);
+        return new IOContinuousSignal<>(this, fromIndex, toIndex);
     }
 }
