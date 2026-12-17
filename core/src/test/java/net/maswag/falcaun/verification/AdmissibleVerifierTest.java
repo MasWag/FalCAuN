@@ -10,6 +10,7 @@ import net.automatalib.word.Word;
 import net.maswag.falcaun.PartialMealySUL;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
 import net.maswag.falcaun.oracle.AdmissibleLanguage;
+import net.maswag.falcaun.oracle.BestObservation;
 import net.maswag.falcaun.oracle.DFAAdmissibleLanguage;
 import net.maswag.falcaun.oracle.GAKind;
 import net.maswag.falcaun.oracle.GASelectionKind;
@@ -284,6 +285,9 @@ class AdmissibleVerifierTest {
         }
     }
 
+    private static final Set<Generator> ROBUSTNESS_GUIDED = Set.of(Generator.HILL_CLIMBING, Generator.SIMULATED_ANNEALING,
+            Generator.MUTATE_SELECT, Generator.STEADY_STATE_GA, Generator.GENERATIONAL_GA);
+
     private static Stream<Arguments> generators() {
         return Arrays.stream(Generator.values()).flatMap(g -> Stream.of(false, true).flatMap(terminating ->
                 Stream.of(1, 4).map(k -> Arguments.of(g, terminating, k))))
@@ -307,6 +311,35 @@ class AdmissibleVerifierTest {
             assertTrue(sul.getExecuted().stream().allMatch(language(sul)::isAdmissible));
             assertEquals(List.of(NEVER_FINISHED), result.falsified());
             result.confirmedCounterexamples().forEach(cex -> checkConfirmed(sul, cex));
+        }
+    }
+
+    /**
+     * The best observed inputs are executable also with a restricted language.
+     */
+    @ParameterizedTest
+    @MethodSource("generators")
+    void bestObservedInputsAreAdmissible(Generator generator, boolean terminating, int parallelism) throws Exception {
+        PartialMealySUL sul = robot(terminating ? Map.of("b", 2.0) : Map.of());
+        AdmissibleLanguage<String> language = language(sul);
+        try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0,
+                properties(false, NEVER_FINISHED, FINISH_AFTER_PLACE, NO_DOUBLE_GRASP), MAPPER, language)) {
+            verifier.setParallelism(parallelism);
+            generator.adder.accept(verifier);
+            verifier.run();
+            BestObservedInputs best = verifier.getBestObservedInputs();
+            assertEquals(3, best.targets().size());
+            assertEquals(List.of(), best.otherCosts());
+            List<BestObservation> observed = best.targets().stream().map(BestObservedInputs.Entry::observation)
+                    .filter(observation -> observation.scoreCount() > 0).toList();
+            assertEquals(ROBUSTNESS_GUIDED.contains(generator), !observed.isEmpty());
+            for (BestObservation observation : observed) {
+                Word<String> executed = observation.executedInput().orElseThrow();
+                assertTrue(language.isAdmissible(executed), executed.toString());
+                assertTrue(language.isAdmissible(observation.requestedInput().orElse(executed)));
+                assertTrue(terminating || observation.requestedInput().isEmpty());
+                assertTrue(sul.getExecuted().stream().anyMatch(executed::isPrefixOf));
+            }
         }
     }
 
