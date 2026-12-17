@@ -4,9 +4,15 @@ import net.automatalib.word.Word;
 import net.automatalib.word.WordBuilder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -144,9 +150,69 @@ class IOContinuousSignalTest {
             // Only the genuine observation of the last step
             assertEquals(List.of(3.0), ((IOContinuousSignal<List<Double>>) last).getContinuousOutputSignal().getTimestamps());
         }
+        assertEquals(0, partial.suffix(0).size());
+        assertEquals(0, partial.subWord(3).size());
         assertFalse(((IOContinuousSignal<List<Double>>) partial.subWord(0, 2)).isPartialLastStep());
         // At most one step is missing
         assertThrows(IllegalArgumentException.class, () -> new IOContinuousSignal<>(input, output,
                 new ValueWithTime<>(List.of(0.0, 1.0), List.of(List.of(10.0), List.of(11.0))), 2.0, true));
+    }
+
+    private static IOContinuousSignal<List<Double>> signalAt(int size, double signalStep, boolean partialLastStep, Double... timestamps) {
+        ValueWithTime<List<Double>> values =
+                new ValueWithTime<>(List.of(timestamps), Stream.of(timestamps).map(List::of).toList());
+        Word<List<Double>> input = Word.fromList(Collections.nCopies(size, List.of(0.0)));
+        Word<List<Double>> output = Word.fromList(IntStream.range(0, size).mapToObj(i -> values.at(i * signalStep)).toList());
+        return new IOContinuousSignal<>(input, output, values, signalStep, partialLastStep);
+    }
+
+    private static List<List<Double>> observations(IOSignal<List<Double>> signal) {
+        return signal.stream().map(piece -> ((ExtendedIOSignalPiece<List<Double>>) piece).getPreviousOutputSignals()
+                .stream().map(value -> value.get(0)).toList()).toList();
+    }
+
+    private static Stream<Arguments> fractionalTimestamps() {
+        // 0.1 * 3 and 0.1 + 0.1 + 0.1 are 0.30000000000000004, and they are greater than 0.3
+        return Stream.of(0.3, 0.1 * 3).flatMap(third -> Stream.of(Arguments.of(third, 0.35, true), Arguments.of(third, 0.4, false)));
+    }
+
+    /**
+     * The boundaries of the steps are not affected by the rounding errors of the timestamps.
+     */
+    @ParameterizedTest
+    @MethodSource("fractionalTimestamps")
+    void fractionalSignalStep(double third, double last, boolean partialLastStep) {
+        IOContinuousSignal<List<Double>> fractional = signalAt(5, 0.1, partialLastStep, 0.0, 0.1, 0.2, third, last);
+        List<List<Double>> expected = List.of(List.of(0.0), List.of(0.1), List.of(0.2), List.of(third), List.of(last));
+        assertEquals(expected, observations(fractional));
+        for (int length = 1; length <= 5; length++) {
+            assertEquals(expected.subList(0, length), observations(fractional.prefixes(false).get(length)));
+            assertEquals(expected.subList(5 - length, 5), observations(fractional.suffixes(false).get(length)));
+            assertEquals(expected.subList(5 - length, 5), observations(fractional.suffix(length)));
+            assertEquals(expected.subList(5 - length, 5), observations(fractional.subWord(5 - length)));
+            assertEquals(expected.subList(length - 1, length), observations(fractional.subWord(length - 1, length)));
+        }
+    }
+
+    @Test
+    void partialLastStepNeedsANewObservation() {
+        // The last observation is at the end of the previous step or before it
+        assertThrows(IllegalArgumentException.class, () -> signalAt(3, 1.0, true, 0.0, 0.5, 1.0));
+        assertThrows(IllegalArgumentException.class, () -> signalAt(5, 0.1, true, 0.0, 0.1, 0.2, 0.1 * 3));
+        assertThrows(IllegalArgumentException.class, () -> signalAt(2, 1.0, true, 0.0));
+        assertEquals(List.of(List.of(0.0), List.of(0.5, 1.0), List.of(1.1)), observations(signalAt(3, 1.0, true, 0.0, 0.5, 1.0, 1.1)));
+    }
+
+    /**
+     * The sampling points of the system may be different from the boundaries of the steps.
+     */
+    @Test
+    void partialLastStepWithoutObservationsAtTheBoundaries() {
+        IOContinuousSignal<List<Double>> irregular = signalAt(4, 1.0, true, 0.0, 0.4, 1.3, 2.2);
+        List<List<Double>> expected = List.of(List.of(0.0), List.of(0.4), List.of(1.3), List.of(2.2));
+        assertEquals(expected, observations(irregular));
+        for (int length = 1; length <= 4; length++) {
+            assertEquals(expected.subList(4 - length, 4), observations(irregular.suffix(length)));
+        }
     }
 }

@@ -22,6 +22,10 @@ import static java.lang.Math.ceil;
 @Slf4j
 @Getter
 public class ValueWithTime<T> {
+    /**
+     * The relative tolerance for the rounding errors of the timestamps.
+     */
+    private static final double RELATIVE_TOLERANCE = 1e-9;
     protected final List<Double> timestamps;
     protected final List<T> values;
 
@@ -151,19 +155,31 @@ public class ValueWithTime<T> {
     }
 
     /**
+     * Returns the time in the number of the signal steps. If it is an integer up to the rounding errors, the integer is
+     * returned so that a timestamp at the boundary of two steps always belongs to the former step. For example,
+     * {@code 0.1 + 0.1 + 0.1} is three steps of {@code 0.1}, although the quotient is slightly greater than three.
+     */
+    static double steps(double time, double signalStep) {
+        final double steps = time / signalStep;
+        final double nearest = Math.rint(steps);
+        return Math.abs(steps - nearest) <= RELATIVE_TOLERANCE * Math.max(1.0, Math.abs(nearest)) ? nearest : steps;
+    }
+
+    /**
      * Stream the List of values between each signal step.
      * Since the values between each signal step can be multiple in general,
      * each element of the stream is a list.
      *
      * <p>The i-th element is the list of values whose timestamp is
-     * between {@literal ((i-1) * signalStep, i * signalStep]}. </p>
+     * between {@literal ((i-1) * signalStep, i * signalStep]}. The rounding errors of the timestamps are ignored
+     * (see {@link #steps(double, double)}). </p>
      * @param signalStep The time step between each signal
      * @return A stream of lists of values, grouped by signal step.
      */
     public Stream<List<T>> stream(double signalStep) {
         assert(timestamps.size() == values.size());
         return Streams.zip(timestamps.stream(), values.stream(), Pair::new)
-                .collect(Collectors.groupingBy(pair -> (int) ceil(pair.getFirst() / signalStep)))
+                .collect(Collectors.groupingBy(pair -> (int) ceil(steps(pair.getFirst(), signalStep))))
                 .values().stream()
                 .map(list -> list.stream().map(Pair::getSecond).collect(Collectors.toList()));
     }

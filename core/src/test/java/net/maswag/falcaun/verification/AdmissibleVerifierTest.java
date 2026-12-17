@@ -132,7 +132,7 @@ class AdmissibleVerifierTest {
     void withoutTheLanguageTheExecutionFails() throws Exception {
         PartialMealySUL sul = robot(Map.of());
         try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, properties(false, NEVER_FINISHED), MAPPER)) {
-            assertTrue(verifier.getAdmissibleLanguage().isUnrestricted());
+            assertTrue(verifier.getAdmissibleLanguage().isUnrestricted(ALPHABET));
             assertEquals(VerificationResult.TerminationReason.EXECUTION_FAILURE, verifier.run().reason());
         }
     }
@@ -263,6 +263,11 @@ class AdmissibleVerifierTest {
             assertThrows(UnsupportedOperationException.class, () -> verifier.addMutateSelectEQOracle(NEVER_FINISHED, LENGTH, random, 10, 5, 5, 1, false));
             assertThrows(UnsupportedOperationException.class, () -> verifier.addGAEQOracleAll(LENGTH, 10, GASelectionKind.Tournament, 10, 0.5, 0.25));
             assertThrows(UnsupportedOperationException.class, () -> verifier.addRandomWalkEQOracle(0.1, 10, random));
+        }
+        // The language is unrestricted only over a part of the alphabet
+        try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, properties(false, NEVER_FINISHED), MAPPER,
+                AdmissibleLanguage.unrestricted(List.of("a")))) {
+            assertThrows(UnsupportedOperationException.class, () -> verifier.addHillClimbingEQOracleAll(LENGTH, new Random(0), 10, 5, 5, false));
         }
         // The random walk does not support the termination either
         try (NumericSULVerifier verifier = new NumericSULVerifier(robot(Map.of("b", 2.0)), 1.0, properties(false, NEVER_FINISHED), MAPPER)) {

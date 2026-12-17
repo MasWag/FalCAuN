@@ -151,7 +151,7 @@ public class PythonModel<I, O> {
             Object canForkObj = binding.interpreter().getValue(
                     "bool(" + variable + ".can_fork()) if hasattr(" + variable + ", 'can_fork') else False");
             declared = canForkObj instanceof Boolean value && value;
-            Object hasIsTerminatedObj = binding.interpreter().getValue("hasattr(" + variable + ", 'is_terminated')");
+            Object hasIsTerminatedObj = binding.interpreter().getValue("callable(getattr(" + variable + ", 'is_terminated', None))");
             terminable = hasIsTerminatedObj instanceof Boolean value && value;
         } catch (RuntimeException e) {
             // Close the binding so that the interpreter of this thread does not leak

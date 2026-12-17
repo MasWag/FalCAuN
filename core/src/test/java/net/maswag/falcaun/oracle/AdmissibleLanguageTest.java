@@ -41,7 +41,7 @@ class AdmissibleLanguageTest {
     @Test
     void unrestricted() {
         AdmissibleLanguage<String> language = AdmissibleLanguage.unrestricted(ALPHABET);
-        assertTrue(language.isUnrestricted());
+        assertTrue(language.isUnrestricted(ALPHABET));
         for (Word<String> word : words(3)) {
             assertTrue(language.isAdmissible(word));
             assertSame(word, language.longestAdmissiblePrefix(word));
@@ -50,11 +50,21 @@ class AdmissibleLanguageTest {
     }
 
     @Test
+    void unrestrictedOverASmallerAlphabet() {
+        AdmissibleLanguage<String> language = AdmissibleLanguage.unrestricted(List.of("a"));
+        assertTrue(language.isAdmissible(word("a", "a")));
+        assertTrue(language.isUnrestricted(List.of("a")));
+        assertFalse(language.isUnrestricted(ALPHABET));
+        assertFalse(language.isAdmissible(word("c")));
+        assertEquals(word("a"), language.longestAdmissiblePrefix(word("a", "c", "a")));
+    }
+
+    @Test
     void lambda() {
         // No letter is repeated
         AdmissibleLanguage<String> language = prefix ->
                 ALPHABET.stream().filter(a -> !prefix.asList().contains(a)).toList();
-        assertFalse(language.isUnrestricted());
+        assertFalse(language.isUnrestricted(ALPHABET));
         assertTrue(language.isAdmissible(Word.epsilon()));
         assertTrue(language.isAdmissible(word("b", "a", "c")));
         assertFalse(language.isAdmissible(word("b", "a", "b", "c")));
@@ -68,7 +78,7 @@ class AdmissibleLanguageTest {
     void partialAndCompleteDFA(boolean complete) {
         CompactDFA<String> dfa = PartialMealySUL.domain(PartialMealySUL.robot(ALPHABET), complete);
         AdmissibleLanguage<String> language = new DFAAdmissibleLanguage<>(dfa);
-        assertFalse(language.isUnrestricted());
+        assertFalse(language.isUnrestricted(ALPHABET));
         // A rejecting sink state is not an admissible continuation
         assertEquals(Set.of("a", "c"), Set.copyOf(language.enabledInputs(Word.epsilon())));
         assertEquals(Set.of("b"), Set.copyOf(language.enabledInputs(word("a"))));

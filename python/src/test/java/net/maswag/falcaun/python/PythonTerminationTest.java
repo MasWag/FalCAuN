@@ -74,6 +74,23 @@ class PythonTerminationTest {
     }
 
     @Test
+    void attributeNamedIsTerminated() throws Exception {
+        try (var sul = new PythonNumericSUL("./src/test/resources/is_terminated_attribute_sul.py")) {
+            assertFalse(sul.canTerminateEarly());
+            assertEquals(2, sul.executePrefix(input(1.0, 2.0)).trace().size());
+        }
+    }
+
+    @Test
+    void emptyWord() throws Exception {
+        try (var sul = new PythonContinuousNumericSUL(CONTINUOUS, 1.0)) {
+            PrefixExecution execution = sul.executePrefix(Word.epsilon());
+            assertFalse(execution.terminated());
+            assertTrue(assertInstanceOf(IOContinuousSignal.class, execution.trace()).getContinuousOutputSignal().isEmpty());
+        }
+    }
+
+    @Test
     void discreteTermination() throws Exception {
         try (var sul = new PythonNumericSUL(DISCRETE)) {
             assertTrue(sul.canTerminateEarly());
@@ -104,7 +121,7 @@ class PythonTerminationTest {
             // All the inputs are executed
             assertFalse(sul.executePrefix(input(0.0, 1.0, 1.0)).terminated());
             // The previous observation must not be reused for a step without observations
-            assertThrows(IllegalStateException.class, () -> sul.executePrefix(input(0.0, 1.0, -1.0)));
+            assertThrows(IllegalArgumentException.class, () -> sul.executePrefix(input(0.0, 1.0, -1.0)));
             assertThrows(ExecutionException.class, () -> sul.execute(input(0.0)), "exec() is used only by execute()");
         }
     }

@@ -95,6 +95,10 @@ public class NumericSULVerifier implements AutoCloseable {
         return this.memOracle.getAdmissibleLanguage();
     }
 
+    private boolean isRestricted() {
+        return !getAdmissibleLanguage().isUnrestricted(signalDiscretizer.constructAbstractAlphabet());
+    }
+
     /**
      * Add an equivalence oracle guided by the robustness of the given cost function.
      * The SUL executions and their caches are shared with the membership oracle.
@@ -106,7 +110,7 @@ public class NumericSULVerifier implements AutoCloseable {
     void addRobustnessEqOracle(Function<IOSignal<List<Double>>, Double> costFunc,
                                Function<RobustnessOracle,
                                        ? extends EvaluationCountable.MealyEquivalenceOracle<String, String>> constructor) {
-        if (!getAdmissibleLanguage().isUnrestricted()) {
+        if (isRestricted()) {
             throw new UnsupportedOperationException("The equivalence oracles guided by the robustness do not support a restricted admissible language yet");
         }
         RobustnessOracle oracle = this.memOracle.registerCostFunction(costFunc);
@@ -134,7 +138,7 @@ public class NumericSULVerifier implements AutoCloseable {
      *                                       This oracle executes the SUL step by step without considering them.
      */
     public void addRandomWalkEQOracle(double restartProbability, long maxSteps, Random random) {
-        if (!getAdmissibleLanguage().isUnrestricted() || sul.canTerminateEarly()) {
+        if (isRestricted() || sul.canTerminateEarly()) {
             throw new UnsupportedOperationException("The random-walk equivalence oracle supports neither a restricted admissible language nor a SUL that can terminate early yet");
         }
         this.verifier.addRandomWalkEQOracle(restartProbability, maxSteps, random);

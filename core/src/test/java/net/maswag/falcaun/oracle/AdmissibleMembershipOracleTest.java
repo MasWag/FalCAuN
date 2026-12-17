@@ -5,6 +5,7 @@ import de.learnlib.query.DefaultQuery;
 import net.automatalib.alphabet.Alphabet;
 import net.automatalib.alphabet.impl.Alphabets;
 import net.automatalib.automaton.fsa.impl.CompactDFA;
+import net.automatalib.incremental.ConflictException;
 import net.automatalib.word.Word;
 import net.maswag.falcaun.CountingContinuousNumericSUL;
 import net.maswag.falcaun.NumericSUL;
@@ -30,6 +31,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import static net.maswag.falcaun.abstraction.SignalDiscretizer.UNDEFINED_OUTPUT;
@@ -174,6 +177,14 @@ class AdmissibleMembershipOracleTest {
     }
 
     @Test
+    void inputsOutsideTheAlphabetOfTheLanguageAreNotExecuted() {
+        try (NumericMembershipOracle oracle = new NumericMembershipOracle(sul, MAPPER, AdmissibleLanguage.unrestricted(List.of("a")))) {
+            assertEquals(word(X, X), oracle.answerQuery(word("c", "a")));
+            assertEquals(0, sul.getExecutionCount());
+        }
+    }
+
+    @Test
     void terminationKeepsTheLastObservation() {
         sul = robot(Map.of("b", 2.0));
         try (NumericMembershipOracle oracle = oracle(sul)) {
@@ -308,6 +319,28 @@ class AdmissibleMembershipOracleTest {
             assertEquals(word("a", "b"), evaluation.executedInput());
             // As for the other words, the abstract output is not sufficient to compute the robustness
             assertEquals(2, sul.getExecutionCount());
+        }
+    }
+
+    /**
+     * A nondeterministic termination conflicts with the cached observations, as a nondeterministic output does.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void nondeterministicTerminationIsAConflict(boolean terminatesFirst) {
+        AtomicBoolean terminates = new AtomicBoolean(terminatesFirst);
+        sul = new PartialMealySUL(PartialMealySUL.robot(ALPHABET), Map.of(), Set.of()) {
+            @Override
+            public PrefixExecution executePrefix(Word<List<Double>> input) throws InterruptedException, ExecutionException {
+                boolean terminated = terminates.getAndSet(!terminates.get());
+                return new PrefixExecution(execute(terminated ? input.prefix(2) : input), terminated);
+            }
+        };
+        try (NumericMembershipOracle oracle = oracle(sul)) {
+            RobustnessOracle robustness = oracle.registerCostFunction(BELOW);
+            oracle.answerQuery(word("a", "b", "a"));
+            // The robustness is not cached, and the execution of the same word has a different length
+            assertThrows(ConflictException.class, () -> robustness.evaluate(query(word("a", "b", "a"))));
         }
     }
 

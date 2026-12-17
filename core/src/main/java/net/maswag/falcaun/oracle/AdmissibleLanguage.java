@@ -5,6 +5,7 @@ import net.automatalib.word.Word;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A prefix-closed language L &sube; &Sigma;* of the admissible input words, i.e., the input words that can be executed
@@ -68,20 +69,22 @@ public interface AdmissibleLanguage<I> extends StateLocalInput<Word<I>, I> {
     }
 
     /**
-     * Returns whether this language is known to contain all the words. This may be {@code false} for a language that
-     * happens to contain all the words.
+     * Returns whether this language is known to contain all the words over the alphabet. This may be {@code false} for a
+     * language that happens to contain all of them.
+     *
+     * @param alphabet the input alphabet
      */
-    default boolean isUnrestricted() {
+    default boolean isUnrestricted(Collection<? extends I> alphabet) {
         return false;
     }
 
     /**
-     * Returns the language &Sigma;* of all the words.
+     * Returns the language &Sigma;* of all the words over an alphabet. The inputs not in the alphabet are never enabled.
      *
      * @param alphabet the input alphabet &Sigma;
      */
     static <I> AdmissibleLanguage<I> unrestricted(Collection<? extends I> alphabet) {
-        final List<I> inputs = List.copyOf(alphabet);
+        final Set<I> inputs = Set.copyOf(alphabet);
         return new AdmissibleLanguage<>() {
             @Override
             public Collection<I> enabledInputs(Word<I> prefix) {
@@ -90,12 +93,17 @@ public interface AdmissibleLanguage<I> extends StateLocalInput<Word<I>, I> {
 
             @Override
             public Word<I> longestAdmissiblePrefix(Word<I> word) {
+                for (int length = 0; length < word.length(); length++) {
+                    if (!inputs.contains(word.getSymbol(length))) {
+                        return word.prefix(length);
+                    }
+                }
                 return word;
             }
 
             @Override
-            public boolean isUnrestricted() {
-                return true;
+            public boolean isUnrestricted(Collection<? extends I> alphabet) {
+                return inputs.containsAll(alphabet);
             }
         };
     }

@@ -5,7 +5,7 @@ import de.learnlib.oracle.MembershipOracle;
 import de.learnlib.oracle.ParallelOracle;
 import de.learnlib.query.Query;
 import lombok.extern.slf4j.Slf4j;
-import net.automatalib.alphabet.Alphabet;
+import net.automatalib.incremental.ConflictException;
 import net.automatalib.incremental.mealy.tree.IncrementalMealyTreeBuilder;
 import net.automatalib.word.Word;
 import net.automatalib.word.WordBuilder;
@@ -78,12 +78,16 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
     private final NumericSUL sul;
     private final SignalDiscretizer discretizer;
     private final AdmissibleLanguage<String> admissibleLanguage;
-    private final Alphabet<String> inputAlphabet;
     /**
-     * The abstract outputs of the executed words. If the system terminated by the last input of an executed word, the
-     * output of each letter after it is {@link SignalDiscretizer#UNDEFINED_OUTPUT}.
+     * The abstract outputs of the executed words. They do not have {@link SignalDiscretizer#UNDEFINED_OUTPUT}.
      */
     private final IncrementalMealyTreeBuilder<String, String> outputCache;
+    /**
+     * The executed words such that the system terminated by their last inputs. The outputs of the inputs after them are
+     * {@link SignalDiscretizer#UNDEFINED_OUTPUT}. They are not in {@link #outputCache} because each node of the tree
+     * takes space linear in the size of the alphabet.
+     */
+    private final Set<Word<String>> terminatedWords = new HashSet<>();
     private final List<RobustnessOracle> robustnessOracles = new ArrayList<>();
     /**
      * The number of the forks of {@link #sul} executed in parallel; 1 for the sequential execution.
@@ -116,8 +120,7 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
         this.sul = sul;
         this.discretizer = discretizer;
         this.admissibleLanguage = admissibleLanguage;
-        this.inputAlphabet = discretizer.constructAbstractAlphabet();
-        this.outputCache = new IncrementalMealyTreeBuilder<>(inputAlphabet);
+        this.outputCache = new IncrementalMealyTreeBuilder<>(discretizer.constructAbstractAlphabet());
     }
 
     /**
@@ -393,8 +396,7 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
         // The output has the outputs of the longest cached prefix. The remaining inputs are not executed if the
         // system has terminated or if all the admissible inputs are cached.
         final int cached = output.size();
-        final boolean terminated = cached > 0 && UNDEFINED_OUTPUT.equals(output.get(cached - 1));
-        if (terminated || cached >= admissibleLanguage.longestAdmissiblePrefix(abstractInput).length()) {
+        if (terminatedWords.contains(abstractInput.prefix(cached)) || cached >= admissibleLanguage.longestAdmissiblePrefix(abstractInput).length()) {
             output.repeatAppend(abstractInput.length() - cached, UNDEFINED_OUTPUT);
             return true;
         }
@@ -465,6 +467,8 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
      * @param execution     the result of the execution
      * @param requester     the oracle requesting the execution, or null for a membership query
      * @throws IllegalStateException if the discretizer returns {@link SignalDiscretizer#UNDEFINED_OUTPUT}
+     * @throws ConflictException     if the result is not consistent with the previous executions, i.e., the system is not
+     *                               deterministic
      */
     private void recordExecution(Word<String> abstractInput, PrefixExecution execution, @Nullable RobustnessOracle requester) {
         final IOSignal<List<Double>> trace = execution.trace();
@@ -473,16 +477,35 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
         if (abstractOutput.asList().contains(UNDEFINED_OUTPUT)) {
             throw new IllegalStateException("The abstract output " + UNDEFINED_OUTPUT + " is reserved for the inputs not executed");
         }
+        checkTermination(abstractInput, executedInput.length(), execution.terminated());
         outputCache.insert(executedInput, abstractOutput);
         if (execution.terminated()) {
-            for (String input : inputAlphabet) {
-                outputCache.insert(executedInput.append(input), abstractOutput.append(UNDEFINED_OUTPUT));
-            }
+            terminatedWords.add(executedInput);
         }
         if (requester != null) {
             for (RobustnessOracle oracle : robustnessOracles.subList(robustnessOracles.indexOf(requester), robustnessOracles.size())) {
                 oracle.insert(executedInput, prefixRobustness(trace, oracle.getCostFunc()));
             }
+        }
+    }
+
+    /**
+     * Checks that the termination of an execution is consistent with the previous executions.
+     *
+     * @param abstractInput the abstract input word requested to execute
+     * @param executed      the number of the executed inputs
+     * @param terminated    whether the system terminated by the last executed input
+     */
+    private void checkTermination(Word<String> abstractInput, int executed, boolean terminated) {
+        final WordBuilder<String> cachedOutput = new WordBuilder<>();
+        outputCache.lookup(abstractInput, cachedOutput);
+        // The system terminated although it did not before, or vice versa
+        boolean conflict = terminated && cachedOutput.size() > executed;
+        for (int length = 1; !conflict && length < executed + (terminated ? 0 : 1); length++) {
+            conflict = terminatedWords.contains(abstractInput.prefix(length));
+        }
+        if (conflict) {
+            throw new ConflictException("The termination of the system for " + abstractInput + " is different from the previous executions");
         }
     }
 
