@@ -67,7 +67,7 @@ class SUL:
         return self.failed
 ```
 
-A Python SUL with `is_terminated` is executed by `step` even if it has `exec`, because `exec` does not tell how many inputs were executed. In `PythonContinuousNumericSUL`, each step must have at least one new observation. It does not have to be at the end of the step, for example, because the system terminates during the step.
+A Python SUL with `is_terminated` is executed by `step` even if it has `exec`, because `exec` does not tell how many inputs were executed. In `PythonContinuousNumericSUL`, each step must have at least one new observation. It does not have to be at the end of the step, for example, because the system terminates during the step. `step` can return all the observations from the beginning or only the new ones.
 
 Supported equivalence oracles
 -----------------------------

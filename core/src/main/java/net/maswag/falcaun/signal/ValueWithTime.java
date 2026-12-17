@@ -176,13 +176,14 @@ public class ValueWithTime<T> {
     }
 
     /**
-     * Returns the values of the step with the given index (see {@link #stepIndex(double, double)}).
+     * Returns the values of the step with the given index (see {@link #stepIndex(double, double)}) and their timestamps.
      *
-     * @return The list of values. It is empty if there is no value in the step.
+     * @return The values with their timestamps. It is empty if there is no value in the step.
      */
-    public List<T> valuesInStep(int index, double signalStep) {
-        return IntStream.range(0, size()).filter(i -> stepIndex(timestamps.get(i), signalStep) == index)
-                .mapToObj(values::get).toList();
+    public ValueWithTime<T> valuesInStep(int index, double signalStep) {
+        final List<Integer> indices = IntStream.range(0, size())
+                .filter(i -> stepIndex(timestamps.get(i), signalStep) == index).boxed().toList();
+        return new ValueWithTime<>(indices.stream().map(timestamps::get).toList(), indices.stream().map(values::get).toList());
     }
 
     /**
