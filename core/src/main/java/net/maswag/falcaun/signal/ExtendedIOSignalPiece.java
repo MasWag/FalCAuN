@@ -1,6 +1,7 @@
 package net.maswag.falcaun.signal;
 
 
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -16,6 +17,7 @@ import java.util.List;
  */
 @Slf4j
 @Getter
+@EqualsAndHashCode(callSuper = true)
 public class ExtendedIOSignalPiece<I> extends IOSignalPiece<I> {
     /**
      * The previous output signals. This must not include the previous step and must include the current step
