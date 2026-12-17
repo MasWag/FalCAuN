@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Manages safe MATLAB engine lifecycle: discovery of reusable FalCAuN-owned
@@ -30,6 +31,11 @@ final class MatlabEngineManager {
     private static final Logger log = LoggerFactory.getLogger(MatlabEngineManager.class);
 
     static final String ENGINE_NAME_PREFIX = "FalCAuN_";
+    /**
+     * The ID in the name of the next engine. The first one is random so that the names are unlikely to be the same as
+     * those of an exited process with the same PID.
+     */
+    private static final AtomicInteger NEXT_ENGINE_ID = new AtomicInteger(ThreadLocalRandom.current().nextInt());
     private static final String LOCK_SUBDIR = "falcaun-matlab-engine-locks";
     private static final Map<String, MatlabEngine> REUSABLE_ENGINES = new ConcurrentHashMap<>();
     /**
@@ -330,9 +336,13 @@ final class MatlabEngineManager {
     // Helper: name generation & validation
     // -----------------------------------------------------------------------
 
+    /**
+     * Returns a name with the PID of this process and a sequential ID, so the names are distinct within this process
+     * until the 24-bit IDs are exhausted.
+     */
     static String generateUniqueName() {
         long pid = ProcessHandle.current().pid();
-        String hex = String.format("%06x", ThreadLocalRandom.current().nextInt(0xFFFFFF));
+        String hex = String.format("%06x", NEXT_ENGINE_ID.getAndIncrement() & 0xFFFFFF);
         return ENGINE_NAME_PREFIX + pid + "_" + hex;
     }
 
