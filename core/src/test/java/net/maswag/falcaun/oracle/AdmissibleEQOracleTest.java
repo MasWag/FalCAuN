@@ -512,6 +512,22 @@ class AdmissibleEQOracleTest {
         }
     }
 
+    /**
+     * An admissible transition not defined in the hypothesis is a counterexample.
+     */
+    @Test
+    void randomWalkWithPartialHypothesis() {
+        PartialMealySUL sul = new PartialMealySUL(AdmissibleWordDecoderTest.tree(ALPHABET, "ab"), Map.of(), Set.of());
+        CompactMealy<String, String> hypothesis = new CompactMealy<>(ALPHABET);
+        hypothesis.addTransition(hypothesis.addInitialState(), "a", hypothesis.addState(), "a");
+        DefaultQuery<String, Word<String>> cex = new AdmissibleRandomWalkEQOracle(
+                new MappedSUL<>(MAPPER, sul), language(sul), 0.0, 10, new Random(0)).findCounterExample(hypothesis, ALPHABET);
+        assertNotNull(cex);
+        assertEquals(word("ab"), cex.getInput());
+        assertEquals(sul.totalizedOutput(word("ab"), AdmissibleEQOracleTest::abstraction), cex.getOutput());
+        assertEquals(List.of(word("ab")), sul.getExecuted());
+    }
+
     @Test
     void randomWalkChoosesOnlyTheEnabledInputs() {
         for (double restartProbability : new double[]{0.0, 0.3, 1.0}) {

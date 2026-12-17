@@ -92,8 +92,9 @@ public class AdmissibleRandomWalkEQOracle implements EquivalenceOracle.MealyEqui
                 cursor.append(input);
                 final String observed = sul.step(input);
                 output.append(observed);
-                final T transition = Objects.requireNonNull(hypothesis.getTransition(state, input));
-                if (!Objects.equals(observed, hypothesis.getTransitionOutput(transition))) {
+                final T transition = hypothesis.getTransition(state, input);
+                // The hypothesis may be partial
+                if (transition == null || !Objects.equals(observed, hypothesis.getTransitionOutput(transition))) {
                     final DefaultQuery<String, Word<String>> cex = new DefaultQuery<>(cursor.word());
                     cex.answer(output.toWord());
                     return cex;

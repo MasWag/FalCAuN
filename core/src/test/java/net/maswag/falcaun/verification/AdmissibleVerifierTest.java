@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -381,6 +382,23 @@ class AdmissibleVerifierTest {
                     assertEquals(expected, cornerCases(restricted, length, minStep));
                 }
             }
+        }
+    }
+
+    /**
+     * The minimum step is often given by {@code length / 2}, which is 0 for the length 1.
+     */
+    @Test
+    void cornerCasesWithTheMinimumStepZero() {
+        PartialMealySUL sul = robot(Map.of());
+        try (NumericMembershipOracle restricted = new NumericMembershipOracle(sul, MAPPER, language(sul));
+             NumericMembershipOracle unrestricted = new NumericMembershipOracle(sul, MAPPER)) {
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+                for (int length = 1; length <= 3; length++) {
+                    assertEquals(cornerCases(unrestricted, length, 1), cornerCases(unrestricted, length, 0));
+                    assertEquals(cornerCases(restricted, length, 1), cornerCases(restricted, length, 0));
+                }
+            });
         }
     }
 

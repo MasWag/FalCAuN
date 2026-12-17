@@ -161,7 +161,7 @@ public class BlackBoxVerifier<I> {
     public EvaluationCountable.MealyEquivalenceOracle<String, String> addCornerCaseEQOracle(int length, int minStep) {
         MealyFixedSetEQOracle cornerCaseEqOracle =
                 new MealyFixedSetEQOracle(this.memOracle);
-        for (int step = length; step >= minStep; step /= 2) {
+        for (int step = length; step > 0 && step >= minStep; step /= 2) {
             cornerCases(length, step).forEach(cornerCaseEqOracle::add);
         }
         addEqOracle(cornerCaseEqOracle);
