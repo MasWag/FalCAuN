@@ -83,11 +83,11 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
      */
     private final IncrementalMealyTreeBuilder<String, String> outputCache;
     /**
-     * Whether the system terminated by the last input of each executed word and its nonempty prefixes. The outputs of
-     * the inputs after the termination are {@link SignalDiscretizer#UNDEFINED_OUTPUT}. They are not in
-     * {@link #outputCache} because each node of the tree takes space linear in the size of the alphabet.
+     * The executed words such that the system terminated by their last inputs. The outputs of the inputs after them are
+     * {@link SignalDiscretizer#UNDEFINED_OUTPUT}. They are not in {@link #outputCache} because each node of the tree
+     * takes space linear in the size of the alphabet.
      */
-    private final Map<Word<String>, Boolean> terminations = new HashMap<>();
+    private final Set<Word<String>> terminatedWords = new HashSet<>();
     private final List<RobustnessOracle> robustnessOracles = new ArrayList<>();
     /**
      * The number of the forks of {@link #sul} executed in parallel; 1 for the sequential execution.
@@ -396,7 +396,7 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
         // The output has the outputs of the longest cached prefix. The remaining inputs are not executed if the
         // system has terminated or if all the admissible inputs are cached.
         final int cached = output.size();
-        if (terminations.getOrDefault(abstractInput.prefix(cached), false) || cached >= admissibleLanguage.longestAdmissiblePrefix(abstractInput).length()) {
+        if (terminatedWords.contains(abstractInput.prefix(cached)) || cached >= admissibleLanguage.longestAdmissiblePrefix(abstractInput).length()) {
             output.repeatAppend(abstractInput.length() - cached, UNDEFINED_OUTPUT);
             return true;
         }
@@ -477,8 +477,11 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
         if (abstractOutput.asList().contains(UNDEFINED_OUTPUT)) {
             throw new IllegalStateException("The abstract output " + UNDEFINED_OUTPUT + " is reserved for the inputs not executed");
         }
-        recordTermination(executedInput, execution.terminated());
+        checkTermination(executedInput, execution.terminated());
         outputCache.insert(executedInput, abstractOutput);
+        if (execution.terminated()) {
+            terminatedWords.add(executedInput);
+        }
         if (requester != null) {
             for (RobustnessOracle oracle : robustnessOracles.subList(robustnessOracles.indexOf(requester), robustnessOracles.size())) {
                 oracle.insert(executedInput, prefixRobustness(trace, oracle.getCostFunc()));
@@ -487,21 +490,23 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
     }
 
     /**
-     * Records whether the system terminated by each input of an execution.
+     * Checks that the termination of an execution is the same as that of the previous executions.
+     * <p>
+     * It suffices to check the longest prefix in {@link #outputCache}: the system did not terminate by the shorter ones
+     * because the cache has their extensions.
      *
      * @param executedInput the executed inputs
      * @param terminated    whether the system terminated by the last input
      * @throws ConflictException if the previous executions are different
      */
-    private void recordTermination(Word<String> executedInput, boolean terminated) {
-        for (int length = 1; length <= executedInput.length(); length++) {
-            final Word<String> prefix = executedInput.prefix(length);
-            final boolean terminatedByPrefix = terminated && length == executedInput.length();
-            final Boolean previous = terminations.putIfAbsent(prefix, terminatedByPrefix);
-            if (previous != null && previous != terminatedByPrefix) {
-                throw new ConflictException("The system " + (previous ? "terminated" : "did not terminate") + " by "
-                        + prefix + " in a previous execution, but it is different in the execution of " + executedInput);
-            }
+    private void checkTermination(Word<String> executedInput, boolean terminated) {
+        final WordBuilder<String> cachedOutput = new WordBuilder<>(executedInput.length());
+        outputCache.lookup(executedInput, cachedOutput);
+        final Word<String> cached = executedInput.prefix(cachedOutput.size());
+        final boolean previous = terminatedWords.contains(cached);
+        if (!cached.isEmpty() && previous != (terminated && cached.length() == executedInput.length())) {
+            throw new ConflictException("The system " + (previous ? "terminated" : "did not terminate") + " by " + cached
+                    + " in a previous execution, but it is different in the execution of " + executedInput);
         }
     }
 

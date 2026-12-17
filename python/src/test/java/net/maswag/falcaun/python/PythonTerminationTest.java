@@ -148,6 +148,28 @@ class PythonTerminationTest {
         }
     }
 
+    /**
+     * The answers do not depend on the cache, i.e., on whether the word is executed alone or as a prefix of another word.
+     */
+    @Test
+    void irregularSamplingWithoutCache() throws Exception {
+        Word<String> executed = word("a", "b", "a", "c");
+        Word<String> expected = word("a", "b", "a", "c");
+        try (NumericSUL sul = new PythonContinuousNumericSUL("./src/test/resources/irregular_terminating_sul.py", 1.0)) {
+            for (int length = 1; length <= executed.length(); length++) {
+                final int maxLength = length;
+                // The longest admissible prefix has the given length
+                AdmissibleLanguage<String> language = prefix -> prefix.length() < maxLength ? List.of("a", "b", "c") : List.of();
+                try (NumericMembershipOracle oracle = new NumericMembershipOracle(sul, mapper(), language)) {
+                    assertEquals(expected.prefix(length).append(X), oracle.answerQuery(executed.prefix(length).append("a")));
+                }
+                try (NumericMembershipOracle oracle = new NumericMembershipOracle(sul, mapper())) {
+                    assertEquals(expected.prefix(length), oracle.answerQuery(executed.prefix(length)));
+                }
+            }
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {1, 3})
     void membershipQueries(int parallelism) throws Exception {

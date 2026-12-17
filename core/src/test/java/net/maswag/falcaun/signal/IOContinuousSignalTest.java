@@ -142,9 +142,7 @@ class IOContinuousSignalTest {
         Word<List<Double>> output = Word.fromList(List.of(List.of(10.0), List.of(12.0), List.of(13.0)));
         ValueWithTime<List<Double>> values = new ValueWithTime<>(List.of(0.0, 1.0, 2.0, 3.0),
                 List.of(List.of(10.0), List.of(11.0), List.of(12.0), List.of(13.0)));
-        assertThrows(IllegalArgumentException.class, () -> new IOContinuousSignal<>(input, output, values, 2.0));
-
-        IOContinuousSignal<List<Double>> partial = new IOContinuousSignal<>(input, output, values, 2.0, true);
+        IOContinuousSignal<List<Double>> partial = new IOContinuousSignal<>(input, output, values, 2.0);
         List<IOSignalPiece<List<Double>>> pieces = partial.stream().toList();
         assertEquals(output.asList(), pieces.stream().map(IOSignalPiece::getOutputSignal).toList());
         assertEquals(List.of(List.of(13.0)), ((ExtendedIOSignalPiece<List<Double>>) pieces.get(2)).getPreviousOutputSignals());
@@ -156,18 +154,17 @@ class IOContinuousSignalTest {
         }
         assertEquals(0, partial.suffix(0).size());
         assertEquals(0, partial.subWord(3).size());
-        assertFalse(((IOContinuousSignal<List<Double>>) partial.subWord(0, 2)).isPartialLastStep());
         // At most one step is missing
         assertThrows(IllegalArgumentException.class, () -> new IOContinuousSignal<>(input, output,
-                new ValueWithTime<>(List.of(0.0, 1.0), List.of(List.of(10.0), List.of(11.0))), 2.0, true));
+                new ValueWithTime<>(List.of(0.0, 1.0), List.of(List.of(10.0), List.of(11.0))), 2.0));
     }
 
-    private static IOContinuousSignal<List<Double>> signalAt(int size, double signalStep, boolean partialLastStep, Double... timestamps) {
+    private static IOContinuousSignal<List<Double>> signalAt(int size, double signalStep, Double... timestamps) {
         ValueWithTime<List<Double>> values =
                 new ValueWithTime<>(List.of(timestamps), Stream.of(timestamps).map(List::of).toList());
         Word<List<Double>> input = Word.fromList(Collections.nCopies(size, List.of(0.0)));
         Word<List<Double>> output = Word.fromList(IntStream.range(0, size).mapToObj(i -> values.at(i * signalStep)).toList());
-        return new IOContinuousSignal<>(input, output, values, signalStep, partialLastStep);
+        return new IOContinuousSignal<>(input, output, values, signalStep);
     }
 
     private static List<List<Double>> observations(IOSignal<List<Double>> signal) {
@@ -177,7 +174,7 @@ class IOContinuousSignalTest {
 
     private static Stream<Arguments> fractionalTimestamps() {
         // 0.1 * 3 and 0.1 + 0.1 + 0.1 are 0.30000000000000004, and they are greater than 0.3
-        return Stream.of(0.3, 0.1 * 3).flatMap(third -> Stream.of(Arguments.of(third, 0.35, true), Arguments.of(third, 0.4, false)));
+        return Stream.of(0.3, 0.1 * 3).flatMap(third -> Stream.of(Arguments.of(third, 0.35), Arguments.of(third, 0.4)));
     }
 
     /**
@@ -185,8 +182,8 @@ class IOContinuousSignalTest {
      */
     @ParameterizedTest
     @MethodSource("fractionalTimestamps")
-    void fractionalSignalStep(double third, double last, boolean partialLastStep) {
-        IOContinuousSignal<List<Double>> fractional = signalAt(5, 0.1, partialLastStep, 0.0, 0.1, 0.2, third, last);
+    void fractionalSignalStep(double third, double last) {
+        IOContinuousSignal<List<Double>> fractional = signalAt(5, 0.1, 0.0, 0.1, 0.2, third, last);
         List<List<Double>> expected = List.of(List.of(0.0), List.of(0.1), List.of(0.2), List.of(third), List.of(last));
         assertEquals(expected, observations(fractional));
         for (int length = 1; length <= 5; length++) {
@@ -199,21 +196,26 @@ class IOContinuousSignalTest {
     }
 
     @Test
-    void partialLastStepNeedsANewObservation() {
+    void eachStepNeedsAnObservation() {
         // The last observation is at the end of the previous step or before it
-        assertThrows(IllegalArgumentException.class, () -> signalAt(3, 1.0, true, 0.0, 0.5, 1.0));
-        assertThrows(IllegalArgumentException.class, () -> signalAt(5, 0.1, true, 0.0, 0.1, 0.2, 0.1 * 3));
-        assertThrows(IllegalArgumentException.class, () -> signalAt(2, 1.0, true, 0.0));
-        assertEquals(List.of(List.of(0.0), List.of(0.5, 1.0), List.of(1.1)), observations(signalAt(3, 1.0, true, 0.0, 0.5, 1.0, 1.1)));
+        assertThrows(IllegalArgumentException.class, () -> signalAt(3, 1.0, 0.0, 0.5, 1.0));
+        assertThrows(IllegalArgumentException.class, () -> signalAt(5, 0.1, 0.0, 0.1, 0.2, 0.1 * 3));
+        assertThrows(IllegalArgumentException.class, () -> signalAt(2, 1.0, 0.0));
+        // A step other than the last one has no observation
+        assertThrows(IllegalArgumentException.class, () -> signalAt(3, 1.0, 0.0, 2.0));
+        assertThrows(IllegalArgumentException.class, () -> signalAt(3, 1.0, 0.0, 2.0, 2.5));
+        // The signal is too long
+        assertThrows(IllegalArgumentException.class, () -> signalAt(2, 1.0, 0.0, 1.0, 2.0));
+        assertEquals(List.of(List.of(0.0), List.of(0.5, 1.0), List.of(1.1)), observations(signalAt(3, 1.0, 0.0, 0.5, 1.0, 1.1)));
     }
 
     private static Stream<Arguments> partialSignals() {
         return Stream.of(
-                Arguments.of(signalAt(4, 1.0, true, 0.0, 1.0, 2.0, 2.5), List.of(List.of(0.0), List.of(1.0), List.of(2.0), List.of(2.5))),
+                Arguments.of(signalAt(4, 1.0, 0.0, 1.0, 2.0, 2.5), List.of(List.of(0.0), List.of(1.0), List.of(2.0), List.of(2.5))),
                 // The sampling points of the system may be different from the boundaries of the steps
-                Arguments.of(signalAt(4, 1.0, true, 0.0, 0.4, 1.3, 2.2), List.of(List.of(0.0), List.of(0.4), List.of(1.3), List.of(2.2))),
-                Arguments.of(signalAt(4, 1.0, true, 0.0, 0.5, 2.0, 2.5), List.of(List.of(0.0), List.of(0.5), List.of(2.0), List.of(2.5))),
-                Arguments.of(signalAt(4, 1.0, true, 0.0, 0.4, 0.8, 1.2, 1.6, 2.4, 2.8),
+                Arguments.of(signalAt(4, 1.0, 0.0, 0.4, 1.3, 2.2), List.of(List.of(0.0), List.of(0.4), List.of(1.3), List.of(2.2))),
+                Arguments.of(signalAt(4, 1.0, 0.0, 0.5, 2.0, 2.5), List.of(List.of(0.0), List.of(0.5), List.of(2.0), List.of(2.5))),
+                Arguments.of(signalAt(4, 1.0, 0.0, 0.4, 0.8, 1.2, 1.6, 2.4, 2.8),
                         List.of(List.of(0.0), List.of(0.4, 0.8), List.of(1.2, 1.6), List.of(2.4, 2.8))));
     }
 
@@ -248,6 +250,6 @@ class IOContinuousSignalTest {
     void stlOnPartialSignal() {
         List<Map<Character, Double>> mapper = List.of(Map.of('a', 3.0));
         TemporalLogic.STLCost property = new STLFactory().parse("X (X (X (output(0) <= 3.0)))", mapper, mapper, List.of('b'));
-        assertEquals(0.5, property.apply(signalAt(4, 1.0, true, 0.0, 1.0, 2.0, 2.5)), 1e-9);
+        assertEquals(0.5, property.apply(signalAt(4, 1.0, 0.0, 1.0, 2.0, 2.5)), 1e-9);
     }
 }

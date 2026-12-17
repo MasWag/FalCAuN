@@ -20,39 +20,22 @@ import java.util.stream.Stream;
 public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
     ValueWithTime<I> continuousOutputSignal;
     Double signalStep;
-    /**
-     * Whether the last step may be shorter than {@link #signalStep} because the system terminated during it.
-     */
-    private final boolean partialLastStep;
 
     /**
      * Constructor for the continuous signal.
      * <p>
-     * The input and output signals must have the same length. The continuous output signal values must be left-right inclusive.
+     * The input and output signals must have the same length. The continuous output signal must have an observation in
+     * each step, i.e., between the previous input (exclusive) and the input (inclusive). It does not have to be at the
+     * end of the step, e.g., because of the sampling of the system or because the system terminated during the last step.
      * </p>
      *
      * @param inputSignal            the input signal
      * @param outputSignal           the output signal
      * @param continuousOutputSignal the continuous output signal values with time stamps
      * @param signalStep             the time between each element of inputSignal and outputSignal
+     * @throws IllegalArgumentException if the lengths or the observations of the signals are not consistent
      */
     public IOContinuousSignal(Word<I> inputSignal, Word<I> outputSignal, ValueWithTime<I> continuousOutputSignal, double signalStep) {
-        this(inputSignal, outputSignal, continuousOutputSignal, signalStep, false);
-    }
-
-    /**
-     * Constructor for the continuous signal whose last step may be executed only partially.
-     *
-     * @param inputSignal            the input signal
-     * @param outputSignal           the output signal
-     * @param continuousOutputSignal the continuous output signal values with time stamps
-     * @param signalStep             the time between each element of inputSignal and outputSignal
-     * @param partialLastStep        whether the last step may be shorter than {@code signalStep} because the system
-     *                               terminated during it. The last step must still have an observation after the end
-     *                               of the previous step.
-     * @throws IllegalArgumentException if the lengths or the duration of the signals are not consistent
-     */
-    public IOContinuousSignal(Word<I> inputSignal, Word<I> outputSignal, ValueWithTime<I> continuousOutputSignal, double signalStep, boolean partialLastStep) {
         super(inputSignal, outputSignal);
         if (inputSignal.size() != outputSignal.size()) {
             throw new IllegalArgumentException("The input and output signals must have the same length");
@@ -60,14 +43,24 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
         if (inputSignal.isEmpty() != continuousOutputSignal.isEmpty()) {
             throw new IllegalArgumentException("The input signal and the continuous output signal must be both empty or non-empty");
         }
-        if (!inputSignal.isEmpty() && inputSignal.size() - 1 != Math.floor(ValueWithTime.steps(continuousOutputSignal.duration(), signalStep))
-                && !(partialLastStep && inputSignal.size() == countSteps(continuousOutputSignal, signalStep))) {
-            log.error("Inconsistent duration is detected: inputSignal.size() = " + inputSignal.size() + ", signalStep = " + signalStep + ", continuousOutputSignal.duration() = " + continuousOutputSignal.duration());
-            throw new IllegalArgumentException("The duration of the continuous output signal must be consistent with the input signal");
+        if (!inputSignal.isEmpty() && !isConsistent(inputSignal.size(), continuousOutputSignal, signalStep)) {
+            log.error("Inconsistent observations are detected: inputSignal.size() = " + inputSignal.size() + ", signalStep = " + signalStep + ", continuousOutputSignal.duration() = " + continuousOutputSignal.duration());
+            throw new IllegalArgumentException("The continuous output signal must have an observation in each step of the input signal");
         }
         this.continuousOutputSignal = continuousOutputSignal;
         this.signalStep = signalStep;
-        this.partialLastStep = partialLastStep;
+    }
+
+    /**
+     * Returns whether each step has an observation and the signal is not longer than the steps. The boundaries of the
+     * steps are the same as {@link ValueWithTime#stream(double)}.
+     */
+    private static boolean isConsistent(int size, ValueWithTime<?> signal, double signalStep) {
+        final int firstStep = ValueWithTime.stepIndex(signal.timestamps.get(0), signalStep);
+        final long observedSteps = signal.timestamps.stream()
+                .map(timestamp -> ValueWithTime.stepIndex(timestamp, signalStep))
+                .filter(step -> step < firstStep + size).distinct().count();
+        return observedSteps == size && Math.floor(ValueWithTime.steps(signal.duration(), signalStep)) < size;
     }
 
     /**
@@ -82,7 +75,6 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
     private IOContinuousSignal(IOContinuousSignal<I> signal, int fromIndex, int toIndex) {
         super(signal.inputSignal.subWord(fromIndex, toIndex), signal.outputSignal.subWord(fromIndex, toIndex));
         this.signalStep = signal.signalStep;
-        this.partialLastStep = signal.partialLastStep && fromIndex < toIndex && toIndex == signal.size();
         if (fromIndex == toIndex) {
             this.continuousOutputSignal = new ValueWithTime<>(); // We use the empty values
             return;
@@ -109,15 +101,6 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
             }
         }
         throw new IllegalArgumentException("There is no observation in step " + step);
-    }
-
-    /**
-     * Returns the number of the steps from the first observation to the last one, with the same boundaries of the steps
-     * as {@link ValueWithTime#stream(double)}.
-     */
-    private static int countSteps(ValueWithTime<?> signal, double signalStep) {
-        return ValueWithTime.stepIndex(signal.timestamps.get(signal.size() - 1), signalStep)
-                - ValueWithTime.stepIndex(signal.timestamps.get(0), signalStep) + 1;
     }
 
     /**

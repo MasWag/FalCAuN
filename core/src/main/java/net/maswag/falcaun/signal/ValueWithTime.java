@@ -6,11 +6,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.math3.util.Pair;
 
 import org.jetbrains.annotations.Nullable;
-import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static java.lang.Math.ceil;
@@ -170,33 +171,35 @@ public class ValueWithTime<T> {
      * Returns the index of the step having the given time, i.e., the integer i such that the time is in
      * {@literal ((i-1) * signalStep, i * signalStep]} up to the rounding errors.
      */
-    static int stepIndex(double time, double signalStep) {
+    public static int stepIndex(double time, double signalStep) {
         return (int) ceil(steps(time, signalStep));
+    }
+
+    /**
+     * Returns the values of the step with the given index (see {@link #stepIndex(double, double)}).
+     *
+     * @return The list of values. It is empty if there is no value in the step.
+     */
+    public List<T> valuesInStep(int index, double signalStep) {
+        return IntStream.range(0, size()).filter(i -> stepIndex(timestamps.get(i), signalStep) == index)
+                .mapToObj(values::get).toList();
     }
 
     /**
      * Samples the value of each signal step.
      * <p>
-     * The i-th value is the last value by {@code i * signalStep}, i.e., the last one of the i-th element of
-     * {@link #stream(double)} if each step has a value. Unlike {@link #at(double)}, the values after the end of a step
-     * are not used even if they are closer. Thus, the samples of a signal are not changed by its continuation. If there
-     * is no value by the end of a step, the first value is used.
+     * The i-th value is the last one of the i-th element of {@link #stream(double)}. Unlike {@link #at(double)}, the
+     * values after the end of a step are not used even if they are closer. Thus, the samples of a signal are not changed
+     * by its continuation.
      *
      * @param size       The number of the samples
      * @param signalStep The time step between each signal
-     * @throws IllegalArgumentException if this is empty although {@code size} is positive
+     * @throws IllegalArgumentException if this has values of less than {@code size} steps
      */
     public List<T> sample(int size, double signalStep) {
-        if (size > 0 && isEmpty()) {
-            throw new IllegalArgumentException("No value to sample");
-        }
-        final List<T> samples = new ArrayList<>(size);
-        int last = 0;
-        for (int step = 0; step < size; step++) {
-            while (last + 1 < size() && stepIndex(timestamps.get(last + 1), signalStep) <= step) {
-                last++;
-            }
-            samples.add(values.get(last));
+        final List<T> samples = stream(signalStep).limit(size).map(list -> list.get(list.size() - 1)).toList();
+        if (samples.size() < size) {
+            throw new IllegalArgumentException("There are values of only " + samples.size() + " steps, but " + size + " steps are required");
         }
         return samples;
     }
@@ -215,7 +218,8 @@ public class ValueWithTime<T> {
     public Stream<List<T>> stream(double signalStep) {
         assert(timestamps.size() == values.size());
         return Streams.zip(timestamps.stream(), values.stream(), Pair::new)
-                .collect(Collectors.groupingBy(pair -> stepIndex(pair.getFirst(), signalStep)))
+                // Keep the order of the steps
+                .collect(Collectors.groupingBy(pair -> stepIndex(pair.getFirst(), signalStep), LinkedHashMap::new, Collectors.toList()))
                 .values().stream()
                 .map(list -> list.stream().map(Pair::getSecond).collect(Collectors.toList()));
     }

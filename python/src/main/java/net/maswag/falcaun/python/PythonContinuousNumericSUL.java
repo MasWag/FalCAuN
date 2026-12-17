@@ -36,6 +36,11 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     @SuppressWarnings("rawtypes")
     protected final PythonModel<List<Double>, ArrayList> model;
     protected Signal inputSignal = null;
+    /**
+     * The index of the step of the first observation in the current step-wise execution, or null before it.
+     */
+    @Nullable
+    private Integer firstStep = null;
 
     /**
      * The number of the executions of this SUL and its forks.
@@ -132,6 +137,7 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     @Override
     public void pre() {
         inputSignal = new Signal(signalStep);
+        firstStep = null;
         this.model.pre();
         executionCount.incrementAndGet();
     }
@@ -187,12 +193,15 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
      * Make one step on the SUL in Python.
      * The step function in Python must return a 2D NumPy array
      * whose first column is the timestamp and whose remaining columns are the output values.
+     * The output is the last observation of the step, as in {@link #execute(Word)}.
      *
      * @param inputSignal The input signal to the SUL
      * @return output of SUL
      *
      * @throws SULException
      *         if the input symbol cannot be executed on the SUL
+     * @throws IllegalArgumentException
+     *         if the SUL returned no observations of the step
      */
     @Nullable
     @Override
@@ -211,8 +220,15 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
         }
 
         var values = constructValueWithTime(ret);
-        double endTime = getCurrentTime();
-        return new ExtendedIOSignalPiece<>(inputSignal, values, endTime - this.signalStep, endTime);
+        // Use the same steps as IOContinuousSignal, which start from the step of the first observation
+        if (firstStep == null) {
+            firstStep = ValueWithTime.stepIndex(values.getTimestamps().get(0), this.signalStep);
+        }
+        List<List<Double>> observations = values.valuesInStep(firstStep + this.inputSignal.size() - 1, this.signalStep);
+        if (observations.isEmpty()) {
+            throw new IllegalArgumentException("The Python SUL returned no observations of the last input.");
+        }
+        return new ExtendedIOSignalPiece<>(inputSignal, observations.get(observations.size() - 1), observations);
     }
 
     /**
@@ -250,15 +266,15 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
             post();
         }
 
-        return constructSignal(inputSignal, ret, false);
+        return constructSignal(inputSignal, ret);
     }
 
     /**
      * {@inheritDoc}
      * <p>
      * If the Python model has an {@code is_terminated} method, the inputs are executed by {@code step} even if the model
-     * has an {@code exec} method, because {@code exec} does not tell how many inputs were executed. The last step before
-     * the termination may be shorter than the signal step, but it must have at least one observation. The empty word is
+     * has an {@code exec} method, because {@code exec} does not tell how many inputs were executed. Each step
+     * must have at least one observation, which does not have to be at the end of the step. The empty word is
      * not executed.
      */
     @Override
@@ -289,7 +305,7 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
         } finally {
             post();
         }
-        return new PrefixExecution(constructSignal(inputSignal.prefix(executed), ret, terminated), terminated);
+        return new PrefixExecution(constructSignal(inputSignal.prefix(executed), ret), terminated);
     }
 
     /**
@@ -297,15 +313,14 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
      *
      * @param inputSignal the executed inputs
      * @param ret         the raw list returned by Jep
-     * @param terminated  whether the system terminated by the last input
      * @throws IllegalArgumentException if the observations are not consistent with the inputs, e.g., if the system
      *                                  terminated without any observation of the last input
      */
-    private IOContinuousSignal<List<Double>> constructSignal(Word<List<Double>> inputSignal, ArrayList<?> ret, boolean terminated) {
+    private IOContinuousSignal<List<Double>> constructSignal(Word<List<Double>> inputSignal, ArrayList<?> ret) {
         var values = constructValueWithTime(ret);
 
         return new IOContinuousSignal<>(inputSignal, Word.fromList(values.sample(inputSignal.size(), this.signalStep)),
-                values, this.signalStep, terminated);
+                values, this.signalStep);
     }
 
     /**
