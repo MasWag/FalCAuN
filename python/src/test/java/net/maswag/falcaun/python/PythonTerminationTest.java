@@ -126,6 +126,28 @@ class PythonTerminationTest {
         }
     }
 
+    @Test
+    void noObservation() throws Exception {
+        try (var sul = new PythonContinuousNumericSUL("./src/test/resources/no_observation_sul.py", 1.0)) {
+            Word<List<Double>> input = input(0.0);
+            assertThrows(IllegalArgumentException.class, () -> sul.executePrefix(input));
+            assertThrows(IllegalArgumentException.class, () -> sul.execute(input));
+        }
+    }
+
+    /**
+     * An input must not change the outputs of the previous inputs even if an observation after it is the closest to the
+     * end of the previous step.
+     */
+    @Test
+    void irregularSampling() throws Exception {
+        try (NumericSUL sul = new PythonContinuousNumericSUL("./src/test/resources/irregular_terminating_sul.py", 1.0);
+             NumericMembershipOracle oracle = new NumericMembershipOracle(sul, mapper())) {
+            assertEquals(List.of(word("a", "a", "a", "c", X), word("a", "a", "a", "b", X), word("b", "c", "a", "b", X)),
+                    answer(oracle, List.of(word("a", "a", "a", "c", "a"), word("a", "a", "a", "b", "a"), word("b", "c", "a", "b", "a"))));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {1, 3})
     void membershipQueries(int parallelism) throws Exception {

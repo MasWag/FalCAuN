@@ -2,14 +2,18 @@ package net.maswag.falcaun.signal;
 
 import net.automatalib.word.Word;
 import net.automatalib.word.WordBuilder;
+import net.maswag.falcaun.temporal.STLFactory;
+import net.maswag.falcaun.temporal.TemporalLogic;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -203,16 +207,47 @@ class IOContinuousSignalTest {
         assertEquals(List.of(List.of(0.0), List.of(0.5, 1.0), List.of(1.1)), observations(signalAt(3, 1.0, true, 0.0, 0.5, 1.0, 1.1)));
     }
 
+    private static Stream<Arguments> partialSignals() {
+        return Stream.of(
+                Arguments.of(signalAt(4, 1.0, true, 0.0, 1.0, 2.0, 2.5), List.of(List.of(0.0), List.of(1.0), List.of(2.0), List.of(2.5))),
+                // The sampling points of the system may be different from the boundaries of the steps
+                Arguments.of(signalAt(4, 1.0, true, 0.0, 0.4, 1.3, 2.2), List.of(List.of(0.0), List.of(0.4), List.of(1.3), List.of(2.2))),
+                Arguments.of(signalAt(4, 1.0, true, 0.0, 0.5, 2.0, 2.5), List.of(List.of(0.0), List.of(0.5), List.of(2.0), List.of(2.5))),
+                Arguments.of(signalAt(4, 1.0, true, 0.0, 0.4, 0.8, 1.2, 1.6, 2.4, 2.8),
+                        List.of(List.of(0.0), List.of(0.4, 0.8), List.of(1.2, 1.6), List.of(2.4, 2.8))));
+    }
+
     /**
-     * The sampling points of the system may be different from the boundaries of the steps.
+     * Each sub-signal has the observations of its steps, also if it is obtained from another sub-signal. The first step
+     * of a sub-signal has only its last observation.
      */
-    @Test
-    void partialLastStepWithoutObservationsAtTheBoundaries() {
-        IOContinuousSignal<List<Double>> irregular = signalAt(4, 1.0, true, 0.0, 0.4, 1.3, 2.2);
-        List<List<Double>> expected = List.of(List.of(0.0), List.of(0.4), List.of(1.3), List.of(2.2));
-        assertEquals(expected, observations(irregular));
-        for (int length = 1; length <= 4; length++) {
-            assertEquals(expected.subList(4 - length, 4), observations(irregular.suffix(length)));
+    @ParameterizedTest
+    @MethodSource("partialSignals")
+    void subSignals(IOContinuousSignal<List<Double>> signal, List<List<Double>> expected) {
+        assertEquals(expected, observations(signal));
+        final int size = signal.size();
+        for (int from = 0; from < size; from++) {
+            List<List<Double>> suffix = new ArrayList<>(expected.subList(from, size));
+            suffix.set(0, List.of(suffix.get(0).get(suffix.get(0).size() - 1)));
+            assertEquals(suffix, observations(signal.suffix(size - from)));
+            assertEquals(suffix, observations(signal.subWord(from)));
+            assertEquals(suffix, observations(signal.suffixes(false).get(size - from)));
+            assertEquals(expected.subList(0, from + 1), observations(signal.prefixes(false).get(from + 1)));
+            for (int to = from + 1; to <= size; to++) {
+                assertEquals(suffix.subList(0, to - from), observations(signal.subWord(from, to)));
+                assertEquals(suffix.subList(0, to - from), observations(signal.subWord(from).subWord(0, to - from)));
+            }
+            for (int length = 1; length <= size - from; length++) {
+                assertEquals(observations(signal.suffix(length)), observations(signal.suffix(size - from).suffix(length)));
+            }
+            assertEquals(0, signal.subWord(from, from).size());
         }
+    }
+
+    @Test
+    void stlOnPartialSignal() {
+        List<Map<Character, Double>> mapper = List.of(Map.of('a', 3.0));
+        TemporalLogic.STLCost property = new STLFactory().parse("X (X (X (output(0) <= 3.0)))", mapper, mapper, List.of('b'));
+        assertEquals(0.5, property.apply(signalAt(4, 1.0, true, 0.0, 1.0, 2.0, 2.5)), 1e-9);
     }
 }

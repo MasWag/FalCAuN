@@ -49,6 +49,21 @@ class ValueWithTimeTest {
     }
 
     @Test
+    void sample() {
+        ValueWithTime<String> irregular = new ValueWithTime<>(List.of(0.0, 0.4, 1.3, 2.2, 2.9), List.of("a", "b", "c", "d", "e"));
+        // The value at 2.2 is the closest to 2.0, but it is after the end of the step
+        assertEquals(List.of("a", "b", "c", "e"), irregular.sample(4, 1.0));
+        assertEquals(List.of("a", "b", "c"), irregular.sample(3, 1.0));
+        assertEquals(List.of(), irregular.sample(0, 1.0));
+        // The rounding error of 0.1 * 3 is ignored
+        assertEquals(List.of("a", "b", "c", "d"), new ValueWithTime<>(List.of(0.0, 0.1, 0.2, 0.1 * 3, 0.35),
+                List.of("a", "b", "c", "d", "e")).sample(4, 0.1));
+        // There is no value by the end of the first step
+        assertEquals(List.of("a", "b"), new ValueWithTime<>(List.of(0.4, 1.0), List.of("a", "b")).sample(2, 1.0));
+        assertThrows(IllegalArgumentException.class, () -> new ValueWithTime<String>().sample(1, 1.0));
+    }
+
+    @Test
     void range() {
         // Extract the values for 1.0 < t <= 3.0
         ValueWithTime<List<Double>> ranged = valueWithTime.range(1.0, 3.0);

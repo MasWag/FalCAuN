@@ -7,7 +7,7 @@ import net.automatalib.word.Word;
 import org.apache.commons.math3.util.Pair;
 
 import java.util.*;
-import java.util.stream.DoubleStream;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -71,21 +71,53 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
     }
 
     /**
-     * Returns the number of the steps from the first observation to the last one, with the same boundaries of the steps
-     * as {@link ValueWithTime#stream(double)}.
+     * Constructor for the sub-signal from {@code fromIndex} (inclusive) to {@code toIndex} (exclusive).
+     * <p>
+     * The observations are selected by the steps they belong to. The timestamps are kept. The first step has only its
+     * last observation unless {@code fromIndex} is zero, because the observations before it are between the previous
+     * step and this step.
+     *
+     * @throws IllegalArgumentException if there is no observation in the first or the last step
      */
-    private static double countSteps(ValueWithTime<?> signal, double signalStep) {
-        final double first = Math.ceil(ValueWithTime.steps(signal.timestamps.get(0), signalStep));
-        final double last = Math.ceil(ValueWithTime.steps(signal.timestamps.get(signal.size() - 1), signalStep));
-        return last - first + 1;
+    private IOContinuousSignal(IOContinuousSignal<I> signal, int fromIndex, int toIndex) {
+        super(signal.inputSignal.subWord(fromIndex, toIndex), signal.outputSignal.subWord(fromIndex, toIndex));
+        this.signalStep = signal.signalStep;
+        this.partialLastStep = signal.partialLastStep && fromIndex < toIndex && toIndex == signal.size();
+        if (fromIndex == toIndex) {
+            this.continuousOutputSignal = new ValueWithTime<>(); // We use the empty values
+            return;
+        }
+        final List<Double> timestamps = signal.continuousOutputSignal.timestamps;
+        // The signal may be a sub-signal of another signal, whose first step is not at 0
+        final int firstStep = ValueWithTime.stepIndex(timestamps.get(0), signalStep);
+        final int end = endOfStep(timestamps, firstStep + toIndex - 1);
+        final int begin = fromIndex == 0 ? 0 : endOfStep(timestamps, firstStep + fromIndex);
+        this.continuousOutputSignal = new ValueWithTime<>(timestamps.subList(begin, end + 1),
+                signal.continuousOutputSignal.values.subList(begin, end + 1));
     }
 
     /**
-     * Returns the timestamps of the observations at the end of the step of the given index up to the rounding errors.
+     * Returns the index of the last observation of the given step.
      */
-    private DoubleStream timestampsAt(int index) {
-        return continuousOutputSignal.timestamps.stream().mapToDouble(Double::doubleValue)
-                .filter(timestamp -> ValueWithTime.steps(timestamp, signalStep) == index);
+    private int endOfStep(List<Double> timestamps, int step) {
+        for (int i = timestamps.size() - 1; i >= 0; i--) {
+            final int current = ValueWithTime.stepIndex(timestamps.get(i), signalStep);
+            if (current == step) {
+                return i;
+            } else if (current < step) {
+                break;
+            }
+        }
+        throw new IllegalArgumentException("There is no observation in step " + step);
+    }
+
+    /**
+     * Returns the number of the steps from the first observation to the last one, with the same boundaries of the steps
+     * as {@link ValueWithTime#stream(double)}.
+     */
+    private static int countSteps(ValueWithTime<?> signal, double signalStep) {
+        return ValueWithTime.stepIndex(signal.timestamps.get(signal.size() - 1), signalStep)
+                - ValueWithTime.stepIndex(signal.timestamps.get(0), signalStep) + 1;
     }
 
     /**
@@ -112,90 +144,26 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
 
     @Override
     public List<IOSignal<I>> prefixes(boolean longestFirst) {
-        Queue<Word<I>> inputPrefixes = new LinkedList<>(inputSignal.prefixes(longestFirst));
-        Queue<Word<I>> outputPrefixes = new LinkedList<>(outputSignal.prefixes(longestFirst));
-        List<IOSignal<I>> result = new ArrayList<>();
-
-        while (!inputPrefixes.isEmpty()) {
-            Word<I> inputPrefix = inputPrefixes.poll();
-            if (inputPrefix.isEmpty()) {
-                result.add(new IOContinuousSignal<>(inputPrefix,
-                        Objects.requireNonNull(outputPrefixes.poll()),
-                        new ValueWithTime<>(), // We use the empty values
-                        signalStep));
-            } else {
-                // The first signal is at 0
-                final int lastIndex = inputPrefix.size() - 1;
-                // If there is no observation at the end of the last step, we use the next one, if any
-                final double endTime = timestampsAt(lastIndex).max().orElseGet(() -> continuousOutputSignal.timestamps.stream()
-                        .filter(timestamp -> timestamp > signalStep * lastIndex).findFirst()
-                        .orElse(continuousOutputSignal.timestamps.get(continuousOutputSignal.size() - 1)));
-                result.add(new IOContinuousSignal<>(inputPrefix,
-                        Objects.requireNonNull(outputPrefixes.poll()),
-                        continuousOutputSignal.range(Double.NEGATIVE_INFINITY, endTime),
-                        signalStep, partialLastStep && inputPrefix.size() == inputSignal.size()));
-            }
-        }
-        return result;
+        return lengths(longestFirst).<IOSignal<I>>mapToObj(length -> new IOContinuousSignal<>(this, 0, length)).toList();
     }
 
     @Override
     public List<IOSignal<I>> suffixes(boolean longestFirst) {
-        double endTime = Double.POSITIVE_INFINITY;
-        Queue<Word<I>> inputSuffixes = new LinkedList<>(inputSignal.suffixes(longestFirst));
-        Queue<Word<I>> outputSuffixes = new LinkedList<>(outputSignal.suffixes(longestFirst));
-        List<IOSignal<I>> result = new ArrayList<>();
-
-        while (!inputSuffixes.isEmpty()) {
-            Word<I> inputSuffix = inputSuffixes.poll();
-            if (inputSuffix.isEmpty()) {
-                result.add(new IOContinuousSignal<>(inputSuffix,
-                        Objects.requireNonNull(outputSuffixes.poll()),
-                        new ValueWithTime<>(), // We use the empty values
-                        signalStep));
-            } else {
-                // The first signal is at 0
-                double beginTime = beginTime(inputSignal.size() - inputSuffix.size(), partialLastStep);
-                result.add(new IOContinuousSignal<>(inputSuffix,
-                        Objects.requireNonNull(outputSuffixes.poll()),
-                        continuousOutputSignal.range(beginTime, endTime, true, true),
-                        signalStep, partialLastStep));
-            }
-        }
-        return result;
+        return lengths(longestFirst).mapToObj(this::suffix).toList();
     }
 
-    /**
-     * Returns the time of the output at the given index, from which a sub-signal begins. If the sub-signal has the last
-     * step executed only partially, it begins with the latest observation by that time. In particular, the output of the
-     * last step is the last observation, which may be earlier than the end of the step.
-     */
-    private double beginTime(int index, boolean partial) {
-        final double time = signalStep * index;
-        return timestampsAt(index).min().orElseGet(() -> partial && index < inputSignal.size()
-                ? continuousOutputSignal.timestamps.stream().mapToDouble(Double::doubleValue).filter(t -> t < time).max().orElse(time)
-                : time);
-    }
-
-    /**
-     * Returns the time of the end of the step of the given index.
-     */
-    private double endTime(int index) {
-        return timestampsAt(index).max().orElse(signalStep * index);
+    private IntStream lengths(boolean longestFirst) {
+        return IntStream.rangeClosed(0, size()).map(length -> longestFirst ? size() - length : length);
     }
 
     @Override
     public IOSignal<I> suffix(int suffixLen) {
-        double beginTime = beginTime(inputSignal.size() - suffixLen, partialLastStep);
-        return new IOContinuousSignal<>(inputSignal.suffix(suffixLen), outputSignal.suffix(suffixLen),
-                continuousOutputSignal.range(beginTime, Double.POSITIVE_INFINITY, true, true), signalStep, partialLastStep);
+        return new IOContinuousSignal<>(this, size() - suffixLen, size());
     }
 
     @Override
     public IOSignal<I> subWord(int fromIndex) {
-        double beginTime = beginTime(fromIndex, partialLastStep);
-        return new IOContinuousSignal<>(inputSignal.subWord(fromIndex), outputSignal.subWord(fromIndex),
-                continuousOutputSignal.range(beginTime, Double.POSITIVE_INFINITY, true, true), signalStep, partialLastStep);
+        return new IOContinuousSignal<>(this, fromIndex, size());
     }
 
     /**
@@ -203,11 +171,6 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
      */
     @Override
     public IOSignal<I> subWord(int fromIndex, int toIndex) {
-        final boolean partial = partialLastStep && toIndex == inputSignal.size();
-        double beginTime = beginTime(fromIndex, partial);
-        double endTime = endTime(toIndex - 1);
-        return new IOContinuousSignal<>(inputSignal.subWord(fromIndex, toIndex),
-                outputSignal.subWord(fromIndex, toIndex),
-                continuousOutputSignal.range(beginTime, endTime, true, true), signalStep, partial);
+        return new IOContinuousSignal<>(this, fromIndex, toIndex);
     }
 }

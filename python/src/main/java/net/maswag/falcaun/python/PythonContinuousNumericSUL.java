@@ -4,7 +4,6 @@ import de.learnlib.exception.SULException;
 import de.learnlib.sul.SUL;
 import jep.JepException;
 import net.automatalib.word.Word;
-import net.automatalib.word.WordBuilder;
 import net.maswag.falcaun.ContinuousNumericSUL;
 import net.maswag.falcaun.PrefixExecution;
 import net.maswag.falcaun.signal.ExtendedIOSignalPiece;
@@ -156,7 +155,10 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
      *         values.
      * @throws IllegalStateException if the shape of the array is unexpected.
      */
-    private ValueWithTime<List<Double>> constructValueWithTime(@SuppressWarnings("rawtypes") ArrayList<?> ary) {
+    private ValueWithTime<List<Double>> constructValueWithTime(@Nullable @SuppressWarnings("rawtypes") ArrayList<?> ary) {
+        if (ary == null) {
+            throw new IllegalArgumentException("The Python SUL returned no observations.");
+        }
         // Convert the raw list to a typed list with runtime type checking
         List<List<Double>> data = ary.stream().map(e1 -> {
                 Stream<?> s = List.class.cast(e1).stream();
@@ -302,11 +304,8 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     private IOContinuousSignal<List<Double>> constructSignal(Word<List<Double>> inputSignal, ArrayList<?> ret, boolean terminated) {
         var values = constructValueWithTime(ret);
 
-        WordBuilder<List<Double>> builder = new WordBuilder<>();
-        for (int i = 0; i < inputSignal.size(); i++) {
-            builder.add(values.at(i * this.signalStep));
-        }
-        return new IOContinuousSignal<>(inputSignal, builder.toWord(), values, this.signalStep, terminated);
+        return new IOContinuousSignal<>(inputSignal, Word.fromList(values.sample(inputSignal.size(), this.signalStep)),
+                values, this.signalStep, terminated);
     }
 
     /**

@@ -344,6 +344,26 @@ class AdmissibleMembershipOracleTest {
         }
     }
 
+    /**
+     * The system does not terminate by "ab" at first, but it does in the execution of another extension.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"ab", "aba"})
+    void terminationAfterAnotherExtensionIsAConflict(String first) {
+        sul = new PartialMealySUL(PartialMealySUL.robot(ALPHABET), Map.of(), Set.of()) {
+            @Override
+            public PrefixExecution executePrefix(Word<List<Double>> input) throws InterruptedException, ExecutionException {
+                boolean terminated = getExecutionCount() > 0;
+                return new PrefixExecution(execute(terminated ? input.prefix(2) : input), terminated);
+            }
+        };
+        try (NumericMembershipOracle oracle = oracle(sul)) {
+            Word<String> word = word(first.split(""));
+            assertEquals(first.length(), oracle.answerQuery(word).length());
+            assertThrows(ConflictException.class, () -> oracle.answerQuery(word("a", "b", "c")));
+        }
+    }
+
     @Test
     void continuousSULMustOverrideExecutePrefixToTerminateEarly() throws Exception {
         Word<List<Double>> input = Word.fromSymbols(List.of(1.0), List.of(2.0));
