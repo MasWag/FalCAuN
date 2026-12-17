@@ -11,7 +11,9 @@ import net.maswag.falcaun.PartialMealySUL;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
 import net.maswag.falcaun.oracle.AdmissibleLanguage;
 import net.maswag.falcaun.oracle.DFAAdmissibleLanguage;
+import net.maswag.falcaun.oracle.GAKind;
 import net.maswag.falcaun.oracle.GASelectionKind;
+import net.maswag.falcaun.oracle.LengthMode;
 import net.maswag.falcaun.signal.SimpleSignalMapper;
 import net.maswag.falcaun.temporal.AdaptiveSTLList;
 import net.maswag.falcaun.temporal.AdaptiveSTLUpdater;
@@ -21,6 +23,7 @@ import net.maswag.falcaun.temporal.TemporalLogic;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.ByteArrayOutputStream;
@@ -32,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import static net.maswag.falcaun.abstraction.SignalDiscretizer.UNDEFINED_OUTPUT;
@@ -63,6 +67,8 @@ class AdmissibleVerifierTest {
      * Satisfied by all the admissible words. This is on the inputs only: the robot never grasps twice.
      */
     private static final TemporalLogic.STLCost NO_DOUBLE_GRASP = parse("[] ((input(0) == 0.0) -> (X (input(0) > 0.0)))");
+
+    private static final TemporalLogic.STLCost TAUTOLOGY = parse("[] ((output(0) <= 3.5) || (output(0) > 1.5))");
 
     private static TemporalLogic.STLCost parse(String formula) {
         return new STLFactory().parse(formula, INPUT_MAPPER, OUTPUT_MAPPER, LARGEST);
@@ -253,24 +259,121 @@ class AdmissibleVerifierTest {
         }
     }
 
+    /**
+     * The equivalence oracles constructing only admissible words
+     */
+    enum Generator {
+        HILL_CLIMBING(v -> v.addHillClimbingEQOracleAll(LENGTH, new Random(0), 100, 5, 5, false)),
+        SIMULATED_ANNEALING(v -> v.addSAEQOracleAll(LENGTH, new Random(0), 100, 5, 5, false, 0.9)),
+        MUTATE_SELECT(v -> v.addMutateSelectEQOracle(NEVER_FINISHED, LENGTH, new Random(0), 100, 5, 5, 2, false)),
+        STEADY_STATE_GA(v -> v.addGAEQOracleAll(LENGTH, 100, GASelectionKind.Tournament, 10, 0.5, 0.25)),
+        GENERATIONAL_GA(v -> v.addGAEQOracleAll(LENGTH, 100, GASelectionKind.Tournament, 10, 0.5, 0.25, GAKind.GENERATIONAL)),
+        RANDOM_WORDS(v -> v.addRandomWordEQOracle(1, LENGTH, 100, new Random(0), 8)),
+        RANDOM_WALK(v -> v.addRandomWalkEQOracle(0.2, 100, new Random(0))),
+        COMPLETE_EXPLORATION(v -> v.addCompleteExplorationEQOracle(1, LENGTH, 8)),
+        CORNER_CASE(v -> v.addCornerCaseEQOracle(LENGTH, 1));
+
+        private final Consumer<NumericSULVerifier> adder;
+
+        Generator(Consumer<NumericSULVerifier> adder) {
+            this.adder = adder;
+        }
+    }
+
+    private static Stream<Arguments> generators() {
+        return Arrays.stream(Generator.values()).flatMap(g -> Stream.of(false, true).flatMap(terminating ->
+                Stream.of(1, 4).map(k -> Arguments.of(g, terminating, k))))
+                .filter(arguments -> !(arguments.get()[0] == Generator.RANDOM_WALK && (Boolean) arguments.get()[1]));
+    }
+
+    /**
+     * Each equivalence oracle works alone with a restricted language, with and without the early termination.
+     */
+    @ParameterizedTest
+    @MethodSource("generators")
+    void equivalenceOraclesSupportRestrictedLanguages(Generator generator, boolean terminating, int parallelism) throws Exception {
+        PartialMealySUL sul = robot(terminating ? Map.of("b", 2.0) : Map.of());
+        try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0,
+                properties(true, NEVER_FINISHED, FINISH_AFTER_PLACE, NO_DOUBLE_GRASP), MAPPER, language(sul))) {
+            verifier.setParallelism(parallelism);
+            generator.adder.accept(verifier);
+            VerificationResult<List<Double>> result = verifier.run();
+            assertEquals(VerificationResult.TerminationReason.EQUIVALENCE_TESTING_EXHAUSTED, result.reason());
+            assertEquals(List.of(), sul.getViolations());
+            assertTrue(sul.getExecuted().stream().allMatch(language(sul)::isAdmissible));
+            assertEquals(List.of(NEVER_FINISHED), result.falsified());
+            result.confirmedCounterexamples().forEach(cex -> checkConfirmed(sul, cex));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Generator.class, names = {"HILL_CLIMBING", "SIMULATED_ANNEALING", "MUTATE_SELECT", "STEADY_STATE_GA", "GENERATIONAL_GA"})
+    void lengthModeIsUsedByTheOraclesAddedLater(Generator generator) throws Exception {
+        // Only "ab", "c", and their prefixes are admissible, so no word has the length 4
+        CompactMealy<String, Double> mealy = new CompactMealy<>(ALPHABET);
+        int start = mealy.addInitialState();
+        int holding = mealy.addState();
+        int end = mealy.addState();
+        mealy.addTransition(start, "a", holding, 1.0);
+        mealy.addTransition(holding, "b", end, 2.0);
+        mealy.addTransition(start, "c", end, 1.0);
+        for (LengthMode mode : LengthMode.values()) {
+            PartialMealySUL sul = new PartialMealySUL(mealy, Map.of(), Set.of());
+            try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, properties(false, TAUTOLOGY), MAPPER, language(sul))) {
+                verifier.setLengthMode(mode);
+                generator.adder.accept(verifier);
+                verifier.run();
+                assertEquals(List.of(), sul.getViolations());
+                assertEquals(mode == LengthMode.BOUNDED, verifier.getEqEvaluationCount() > 0);
+            }
+        }
+    }
+
+    /**
+     * The initial hypothesis is over-restrictive: it has one state, so placing (b) is never enabled. It is refuted by an
+     * admissible word. In contrast, the refined hypothesis is over-permissive: it identifies the finished state with the
+     * empty one. Only the inputs not enabled distinguish them, and they are tested by the Wp-method without executing
+     * them.
+     */
+    @ParameterizedTest
+    @EnumSource(value = Generator.class, names = {"CORNER_CASE"}, mode = EnumSource.Mode.EXCLUDE)
+    void boundariesAreRefined(Generator generator) throws Exception {
+        for (boolean wpMethod : new boolean[]{false, true}) {
+            PartialMealySUL sul = robot(Map.of());
+            try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, properties(false, TAUTOLOGY), MAPPER, language(sul))) {
+                generator.adder.accept(verifier);
+                if (wpMethod) {
+                    verifier.addWpMethodEQOracle(1);
+                }
+                assertEquals(wpMethod ? 3 : 2, verifier.run().statistics().hypothesisStates());
+                assertEquals(List.of(), sul.getViolations());
+            }
+        }
+    }
+
     @Test
-    void unsupportedEquivalenceOraclesAreRejected() throws Exception {
-        PartialMealySUL sul = robot(Map.of());
+    void languageUnrestrictedOnlyOverAPartOfTheAlphabet() throws Exception {
+        PartialMealySUL sul = new PartialMealySUL(loop(), Map.of(), Set.of());
+        AdmissibleLanguage<String> language = AdmissibleLanguage.unrestricted(List.of("a", "b"));
+        try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, properties(false, NEVER_FINISHED), MAPPER, language)) {
+            for (Generator generator : Generator.values()) {
+                generator.adder.accept(verifier);
+            }
+            assertEquals(List.of(NEVER_FINISHED), verifier.run().unresolved());
+            assertTrue(sul.getExecuted().stream().allMatch(language::isAdmissible));
+        }
+    }
+
+    /**
+     * The step-wise SUL with the caches does not tell the termination.
+     */
+    @Test
+    void randomWalkWithTerminationIsRejected() throws Exception {
+        PartialMealySUL sul = robot(Map.of("b", 2.0));
+        try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, properties(false, NEVER_FINISHED), MAPPER)) {
+            assertThrows(UnsupportedOperationException.class, () -> verifier.addRandomWalkEQOracle(0.1, 10, new Random(0)));
+        }
         try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, properties(false, NEVER_FINISHED), MAPPER, language(sul))) {
-            Random random = new Random(0);
-            assertThrows(UnsupportedOperationException.class, () -> verifier.addHillClimbingEQOracleAll(LENGTH, random, 10, 5, 5, false));
-            assertThrows(UnsupportedOperationException.class, () -> verifier.addSAEQOracleAll(LENGTH, random, 10, 5, 5, false, 0.9));
-            assertThrows(UnsupportedOperationException.class, () -> verifier.addMutateSelectEQOracle(NEVER_FINISHED, LENGTH, random, 10, 5, 5, 1, false));
-            assertThrows(UnsupportedOperationException.class, () -> verifier.addGAEQOracleAll(LENGTH, 10, GASelectionKind.Tournament, 10, 0.5, 0.25));
-            assertThrows(UnsupportedOperationException.class, () -> verifier.addRandomWalkEQOracle(0.1, 10, random));
-        }
-        // The language is unrestricted only over a part of the alphabet
-        try (NumericSULVerifier verifier = new NumericSULVerifier(sul, 1.0, properties(false, NEVER_FINISHED), MAPPER,
-                AdmissibleLanguage.unrestricted(List.of("a")))) {
-            assertThrows(UnsupportedOperationException.class, () -> verifier.addHillClimbingEQOracleAll(LENGTH, new Random(0), 10, 5, 5, false));
-        }
-        // The random walk does not support the termination either
-        try (NumericSULVerifier verifier = new NumericSULVerifier(robot(Map.of("b", 2.0)), 1.0, properties(false, NEVER_FINISHED), MAPPER)) {
             assertThrows(UnsupportedOperationException.class, () -> verifier.addRandomWalkEQOracle(0.1, 10, new Random(0)));
         }
     }

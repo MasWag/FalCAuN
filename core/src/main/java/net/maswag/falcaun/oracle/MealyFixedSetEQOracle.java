@@ -21,6 +21,9 @@ import java.util.stream.Stream;
  * words are added. The membership queries, the comparison with the hypothesis, and the termination at the first
  * counterexample are by {@link AbstractTestWordEQOracle}.
  * <p>
+ * If the membership oracle has a restricted {@link AdmissibleLanguage}, only the longest admissible prefix of each word is
+ * tested. The empty prefixes and the duplicated prefixes are skipped.
+ * <p>
  * This oracle does not check whether the properties are already disproved. {@link net.maswag.falcaun.verification.BlackBoxVerifier#addEqOracle}
  * wraps it with {@link StopDisprovedEQOracle} for that.
  */
@@ -35,10 +38,10 @@ public class MealyFixedSetEQOracle extends AbstractTestWordEQOracle<MealyMachine
     private int evaluateCount = 0;
 
     /**
-     * The membership oracle if it can execute the samples in parallel, or null.
+     * The membership oracle if it has an admissible language and may execute the samples in parallel, or null.
      */
     @Nullable
-    private final NumericMembershipOracle parallelOracle;
+    private final NumericMembershipOracle numericOracle;
 
     /**
      * @param memOracle the membership oracle used to test the equivalence.
@@ -46,7 +49,7 @@ public class MealyFixedSetEQOracle extends AbstractTestWordEQOracle<MealyMachine
     public MealyFixedSetEQOracle(MembershipOracle.MealyMembershipOracle<String, String> memOracle) {
         // We do not batch the queries so that the words after the first counterexample are not evaluated.
         super(memOracle);
-        this.parallelOracle = memOracle instanceof NumericMembershipOracle numeric ? numeric : null;
+        this.numericOracle = memOracle instanceof NumericMembershipOracle numeric ? numeric : null;
     }
 
     public void add(Word<String> sample) {
@@ -69,13 +72,24 @@ public class MealyFixedSetEQOracle extends AbstractTestWordEQOracle<MealyMachine
      */
     @Override
     public Stream<Word<String>> generateTestWords(MealyMachine<?, String, ?, String> hypothesis, Collection<? extends String> inputs) {
-        final List<Word<String>> samples = List.copyOf(fixedSamples);
+        final List<Word<String>> samples = testWords(inputs);
         return IntStream.range(0, samples.size()).mapToObj(i -> {
-            if (parallelOracle != null && parallelOracle.isParallel() && i % parallelOracle.getParallelism() == 0) {
-                parallelOracle.prefetch(samples.subList(i, Math.min(samples.size(), i + parallelOracle.getParallelism())));
+            if (numericOracle != null && numericOracle.isParallel() && i % numericOracle.getParallelism() == 0) {
+                numericOracle.prefetch(samples.subList(i, Math.min(samples.size(), i + numericOracle.getParallelism())));
             }
             evaluateCount++;
             return samples.get(i);
         });
+    }
+
+    /**
+     * Returns the words to be tested in the order of their addition.
+     */
+    private List<Word<String>> testWords(Collection<? extends String> inputs) {
+        if (numericOracle == null || numericOracle.getAdmissibleLanguage().isUnrestricted(inputs)) {
+            return List.copyOf(fixedSamples);
+        }
+        return fixedSamples.stream().map(numericOracle.getAdmissibleLanguage()::longestAdmissiblePrefix)
+                .filter(word -> !word.isEmpty()).distinct().toList();
     }
 }

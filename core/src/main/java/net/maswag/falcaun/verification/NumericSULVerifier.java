@@ -8,13 +8,17 @@ import net.automatalib.alphabet.Alphabet;
 import net.maswag.falcaun.NumericSUL;
 import net.maswag.falcaun.abstraction.SignalDiscretizer;
 import net.maswag.falcaun.oracle.AdmissibleLanguage;
+import net.maswag.falcaun.oracle.AdmissibleRandomWalkEQOracle;
+import net.maswag.falcaun.oracle.AdmissibleWordsEQOracle;
 import net.maswag.falcaun.oracle.EvaluationCountable;
 import net.maswag.falcaun.oracle.GAEQOracle;
 import net.maswag.falcaun.oracle.GAKind;
 import net.maswag.falcaun.oracle.GASelectionKind;
 import net.maswag.falcaun.oracle.HillClimbingEQOracle;
+import net.maswag.falcaun.oracle.LengthMode;
 import net.maswag.falcaun.oracle.MutateSelectEQOracle;
 import net.maswag.falcaun.oracle.NumericMembershipOracle;
+import net.maswag.falcaun.oracle.RobustnessGuidedEQOracle;
 import net.maswag.falcaun.oracle.RobustnessOracle;
 import net.maswag.falcaun.oracle.SAEQOracle;
 import net.maswag.falcaun.signal.IOSignal;
@@ -45,6 +49,14 @@ public class NumericSULVerifier implements AutoCloseable {
     private final ObservationRegistry observations;
     private final EvaluationCountable.Sum evaluationCountables = new EvaluationCountable.Sum();
     private final double signalStep;
+    /**
+     * The step-wise SUL with the caches. The caches hide the early termination of the SUL.
+     */
+    private final SUL<String, String> stepwiseSUL;
+    /**
+     * The interpretation of the length by the equivalence oracles guided by the robustness added next time.
+     */
+    private LengthMode lengthMode = LengthMode.BOUNDED;
 
     /**
      * <p>Constructor for NumericSULVerifier.</p>
@@ -62,8 +74,9 @@ public class NumericSULVerifier implements AutoCloseable {
      * Constructs a verifier of a system that can execute only the input words in an admissible language.
      * <p>
      * The SUL never executes an input word outside the language, and the properties are verified only for the words in
-     * the language. The equivalence oracles guided by the robustness (hill climbing, simulated annealing, mutate-select,
-     * and genetic algorithms) and the random-walk equivalence oracle do not support a restricted language yet.
+     * the language. The test words of the equivalence oracles are constructed only from the enabled inputs, except for
+     * {@link #addWpMethodEQOracle} and {@link #addBFOracle}. These two use all the input words, and the inputs not
+     * enabled are answered with {@link SignalDiscretizer#UNDEFINED_OUTPUT} without executing them.
      *
      * @param sul                The system under test.
      * @param signalStep         The signal step in the simulation
@@ -83,11 +96,11 @@ public class NumericSULVerifier implements AutoCloseable {
 
         // The step-wise SUL with the LearnLib caches. It is used only by the equivalence oracles executing the SUL step by step.
         SUL<List<Double>, IOSignalPiece<List<Double>>> cachedSUL = createTreeCache(concreteInputAlphabet, sul);
-        SUL<String, String> mappedSUL = createTreeCache(abstractInputAlphabet, new MappedSUL<>(signalDiscretizer, cachedSUL));
+        this.stepwiseSUL = createTreeCache(abstractInputAlphabet, new MappedSUL<>(signalDiscretizer, cachedSUL));
         // create a regular membership oracle
         this.memOracle = new NumericMembershipOracle(sul, this.signalDiscretizer, admissibleLanguage);
         properties.setMemOracle(memOracle);
-        verifier = new BlackBoxVerifier<>(this.memOracle, mappedSUL, properties, abstractInputAlphabet);
+        verifier = new BlackBoxVerifier<>(this.memOracle, stepwiseSUL, properties, abstractInputAlphabet);
     }
 
     /**
@@ -104,56 +117,105 @@ public class NumericSULVerifier implements AutoCloseable {
     /**
      * Add an equivalence oracle guided by the robustness of the given cost function.
      * The SUL executions and their caches are shared with the membership oracle. The scores are reported by
-     * {@link #getBestObservedInputs()}.
-     *
-     * @throws UnsupportedOperationException if the admissible language is restricted. These oracles generate input words
-     *                                       without considering the admissibility, but the robustness is not defined for
-     *                                       the words not admissible.
+     * {@link #getBestObservedInputs()}. The oracle must evaluate only nonempty admissible words because the robustness is
+     * not defined for the other words.
      */
     void addRobustnessEqOracle(Function<IOSignal<List<Double>>, Double> costFunc,
-                               Function<RobustnessOracle,
-                                       ? extends EvaluationCountable.MealyEquivalenceOracle<String, String>> constructor) {
-        if (isRestricted()) {
-            throw new UnsupportedOperationException("The equivalence oracles guided by the robustness do not support a restricted admissible language yet");
-        }
+                               Function<RobustnessOracle, ? extends RobustnessGuidedEQOracle> constructor) {
         RobustnessOracle oracle = this.memOracle.registerCostFunction(costFunc, observations.recorderFor(costFunc));
-        EvaluationCountable.MealyEquivalenceOracle<String, String> eqOracle = constructor.apply(oracle);
+        RobustnessGuidedEQOracle eqOracle = constructor.apply(oracle);
+        eqOracle.setLengthMode(lengthMode);
         evaluationCountables.add(eqOracle);
         this.verifier.addEqOracle(eqOracle);
     }
 
+    /**
+     * Sets how the equivalence oracles guided by the robustness (hill climbing, simulated annealing, mutate-select, and
+     * genetic algorithms) added next time interpret the given length if the admissible language is restricted.
+     *
+     * @param lengthMode {@link LengthMode#BOUNDED} (the default) if the words without any admissible continuation can be
+     *                   shorter, or {@link LengthMode#EXACT} if all the words must have the given length
+     */
+    public void setLengthMode(LengthMode lengthMode) {
+        this.lengthMode = Objects.requireNonNull(lengthMode);
+    }
+
+    /**
+     * Add an equivalence oracle by the Wp-method.
+     * <p>
+     * The test words are over the whole input alphabet even if the admissible language is restricted. Thus, this oracle
+     * also tests which inputs are not enabled. They are not executed.
+     */
     public void addWpMethodEQOracle(int maxDepth) {
         this.verifier.addWpMethodEQOracle(maxDepth);
     }
 
+    /**
+     * Add an equivalence oracle by the breadth-first exploration of the hypothesis.
+     * <p>
+     * As {@link #addWpMethodEQOracle}, the test words are over the whole input alphabet.
+     */
     public void addBFOracle(double multiplier) {
         this.verifier.addBFOracle(multiplier);
     }
 
+    /**
+     * Add an equivalence oracle by random words.
+     * <p>
+     * If the admissible language is restricted, each input is chosen from the enabled inputs. A word can be shorter than
+     * {@code minLength} only if it has no admissible continuation.
+     *
+     * @see AdmissibleWordsEQOracle#randomWords
+     */
     public void addRandomWordEQOracle(int minLength, int maxLength, int maxTests, Random random, int batchSize) {
-        this.verifier.addRandomWordEQOracle(minLength, maxLength, maxTests, random, batchSize);
+        if (isRestricted()) {
+            this.verifier.addEqOracle(AdmissibleWordsEQOracle.randomWords(memOracle, minLength, maxLength, maxTests, random, batchSize));
+        } else {
+            this.verifier.addRandomWordEQOracle(minLength, maxLength, maxTests, random, batchSize);
+        }
     }
 
     /**
      * Add an equivalence oracle by random walks.
+     * <p>
+     * If the admissible language is restricted, each input is chosen from the enabled inputs, and a walk restarts if
+     * there is none.
      *
-     * @throws UnsupportedOperationException if the admissible language is restricted or the SUL can terminate early.
-     *                                       This oracle executes the SUL step by step without considering them.
+     * @throws UnsupportedOperationException if the SUL can terminate early. This oracle executes the SUL step by step
+     *                                       through the caches, which do not tell the termination.
+     * @see AdmissibleRandomWalkEQOracle
      */
     public void addRandomWalkEQOracle(double restartProbability, long maxSteps, Random random) {
-        if (isRestricted() || sul.canTerminateEarly()) {
-            throw new UnsupportedOperationException("The random-walk equivalence oracle supports neither a restricted admissible language nor a SUL that can terminate early yet");
+        if (sul.canTerminateEarly()) {
+            throw new UnsupportedOperationException("The random-walk equivalence oracle does not support a SUL that can terminate early because it cannot observe the termination");
         }
-        this.verifier.addRandomWalkEQOracle(restartProbability, maxSteps, random);
+        if (isRestricted()) {
+            this.verifier.addEqOracle(new AdmissibleRandomWalkEQOracle(stepwiseSUL, getAdmissibleLanguage(), restartProbability, maxSteps, random));
+        } else {
+            this.verifier.addRandomWalkEQOracle(restartProbability, maxSteps, random);
+        }
     }
 
+    /**
+     * Add an equivalence oracle by the complete exploration of the input words of the given lengths.
+     * <p>
+     * If the admissible language is restricted, only the nonempty admissible words are explored. A word can be shorter
+     * than {@code minDepth} only if it has no admissible continuation.
+     *
+     * @see AdmissibleWordsEQOracle#completeExploration
+     */
     public void addCompleteExplorationEQOracle(int minDepth, int maxDepth, int batchSize) {
-        this.verifier.addCompleteExplorationEQOracle(minDepth, maxDepth, batchSize);
+        if (isRestricted()) {
+            this.verifier.addEqOracle(AdmissibleWordsEQOracle.completeExploration(memOracle, minDepth, maxDepth, batchSize));
+        } else {
+            this.verifier.addCompleteExplorationEQOracle(minDepth, maxDepth, batchSize);
+        }
     }
 
     /**
      * Add a corner case equivalence oracle.
-     * <p>This oracle tries the corner case input, i.e., the inputs with the same values</p>
+     * <p>This oracle tries the corner case input, i.e., the inputs with the same values. If the admissible language is
+     * restricted, only the longest admissible prefix of each input is tried.</p>
      * @param length The length of the input.
      * @param minStep The minimum step of the corner case.
      */
