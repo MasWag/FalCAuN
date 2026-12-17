@@ -53,6 +53,11 @@ public final class LoggingRobustnessOracle extends RobustnessOracle {
     }
 
     @Override
+    AdmissibleLanguage<String> getAdmissibleLanguage() {
+        return delegate.getAdmissibleLanguage();
+    }
+
+    @Override
     int getParallelism() {
         return delegate.getParallelism();
     }
