@@ -207,6 +207,23 @@ class AdmissibleWordDecoderTest {
         assertEquals(word("cb"), decoder.decode(List.of(1, 0), 2));
     }
 
+    @ParameterizedTest
+    @EnumSource(Representation.class)
+    void longExactWords(Representation representation) {
+        CompactMealy<String, Double> mealy = new CompactMealy<>(ALPHABET);
+        int state = mealy.addInitialState();
+        mealy.addTransition(state, "a", state, 1.0);
+        // A dead end at each step
+        mealy.addTransition(state, "b", mealy.addState(), 1.0);
+        // The rule is slower because its states are the prefixes
+        int length = representation == Representation.RULE ? 4_096 : 100_000;
+        AdmissibleWordDecoder decoder = new AdmissibleWordDecoder(representation.of(mealy), ALPHABET, LengthMode.EXACT);
+        assertTrue(decoder.hasCandidate(length));
+        Word<String> word = decoder.decode(List.of(), length);
+        assertEquals(length, word.length());
+        assertEquals(Set.of("a"), Set.copyOf(word.asList()));
+    }
+
     @Test
     void lookaheadIsCached() {
         AtomicInteger calls = new AtomicInteger();

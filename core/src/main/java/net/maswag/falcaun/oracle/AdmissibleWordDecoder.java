@@ -4,9 +4,12 @@ import net.automatalib.word.Word;
 import net.automatalib.word.WordBuilder;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -51,6 +54,12 @@ final class AdmissibleWordDecoder {
      * @param remaining the remaining length, or 0 if the eligible inputs do not depend on it
      */
     private record Position(Object state, int remaining) {
+    }
+
+    /**
+     * A position in the search for a completion and its inputs not searched yet
+     */
+    private record Branch(Position position, Iterator<String> inputs) {
     }
 
     private final AdmissibleLanguage<String> language;
@@ -351,13 +360,32 @@ final class AdmissibleWordDecoder {
         if (remaining == 0 || unrestricted) {
             return true;
         }
-        final Position key = new Position(state, remaining);
-        Boolean result = completable.get(key);
-        if (result == null) {
-            result = enabledInputs(state).stream()
-                    .anyMatch(input -> isCompletable(states.successor(state, input), remaining - 1));
-            completable.put(key, result);
+        final Position root = new Position(state, remaining);
+        final Boolean cached = completable.get(root);
+        if (cached != null) {
+            return cached;
         }
-        return result;
+        // The depth-first search with an explicit stack because its depth is the remaining length. The remaining length
+        // of each position in the stack is one less than that of the position below it.
+        final Deque<Branch> stack = new ArrayDeque<>();
+        stack.push(new Branch(root, enabledInputs(state).iterator()));
+        while (!stack.isEmpty()) {
+            final Branch branch = stack.peek();
+            if (!branch.inputs.hasNext()) {
+                completable.put(branch.position, false);
+                stack.pop();
+                continue;
+            }
+            final Position next = new Position(states.successor(branch.position.state, branch.inputs.next()), branch.position.remaining - 1);
+            final Boolean known = next.remaining == 0 ? Boolean.TRUE : completable.get(next);
+            if (known == null) {
+                stack.push(new Branch(next, enabledInputs(next.state).iterator()));
+            } else if (known) {
+                // All the positions in the stack have this completion
+                stack.forEach(ancestor -> completable.put(ancestor.position, true));
+                return true;
+            }
+        }
+        return false;
     }
 }

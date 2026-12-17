@@ -10,7 +10,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -86,7 +88,13 @@ public class MealyFixedSetEQOracle extends AbstractTestWordEQOracle<MealyMachine
      * Returns the words to be tested in the order of their addition.
      */
     private List<Word<String>> testWords(Collection<? extends String> inputs) {
-        if (numericOracle == null || numericOracle.getAdmissibleLanguage().isUnrestricted(inputs)) {
+        if (numericOracle == null) {
+            return List.copyOf(fixedSamples);
+        }
+        // The samples may have symbols not in the inputs
+        final Set<String> symbols = new HashSet<>(inputs);
+        fixedSamples.forEach(sample -> symbols.addAll(sample.asList()));
+        if (numericOracle.getAdmissibleLanguage().isUnrestricted(symbols)) {
             return List.copyOf(fixedSamples);
         }
         return fixedSamples.stream().map(numericOracle.getAdmissibleLanguage()::longestAdmissiblePrefix)

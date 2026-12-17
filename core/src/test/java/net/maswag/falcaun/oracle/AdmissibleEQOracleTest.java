@@ -389,6 +389,34 @@ class AdmissibleEQOracleTest {
         }
     }
 
+    /**
+     * The samples kept for the next hypothesis must not be used if the alphabet is changed.
+     */
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void theAlphabetCanBeChanged(Kind kind) {
+        for (boolean restricted : new boolean[]{false, true}) {
+            for (List<List<String>> alphabets : List.of(List.of(List.of("a"), List.of("a", "b")),
+                    List.of(List.of("a"), List.of("c")), List.of(List.of("c"), List.of("a", "b")))) {
+                CompactMealy<String, Double> mealy = new CompactMealy<>(ALPHABET);
+                int state = mealy.addInitialState();
+                ALPHABET.forEach(input -> mealy.addTransition(state, input, state, 1.0));
+                PartialMealySUL sul = new PartialMealySUL(mealy, Map.of(), Set.of());
+                AdmissibleLanguage<String> language = restricted ? prefix -> ALPHABET : AdmissibleLanguage.unrestricted(ALPHABET);
+                try (NumericMembershipOracle memOracle = new NumericMembershipOracle(sul, MAPPER, language)) {
+                    Calls calls = record(memOracle.registerCostFunction(COST));
+                    RobustnessGuidedEQOracle eqOracle = kind.create(calls.oracle, 3);
+                    CompactMealy<String, String> hypothesis = exactHypothesis(mealy, Map.of());
+                    assertNull(eqOracle.findCounterExample(hypothesis, alphabets.get(0)));
+                    calls.evaluated.clear();
+                    assertNull(eqOracle.findCounterExample(hypothesis, alphabets.get(1)));
+                    Set<String> used = calls.evaluated.stream().flatMap(Word::stream).collect(Collectors.toSet());
+                    assertEquals(Set.copyOf(alphabets.get(1)), used);
+                }
+            }
+        }
+    }
+
     private static List<Word<String>> testWords(AdmissibleWordsEQOracle oracle) {
         return oracle.generateTestWords(nothingEnabled(ALPHABET), ALPHABET).toList();
     }
@@ -468,6 +496,19 @@ class AdmissibleEQOracleTest {
                 assertEquals(3, oracle.getEvaluateCount());
                 assertEquals(List.of(), sul.getViolations());
             }
+        }
+    }
+
+    /**
+     * The language contains all the words over the given inputs, but not all the fixed words.
+     */
+    @Test
+    void fixedWordsWithOtherInputsAreTruncated() {
+        PartialMealySUL sul = new PartialMealySUL(branching(), Map.of(), Set.of());
+        try (NumericMembershipOracle memOracle = new NumericMembershipOracle(sul, MAPPER, AdmissibleLanguage.unrestricted(List.of("a")))) {
+            MealyFixedSetEQOracle oracle = new MealyFixedSetEQOracle(memOracle);
+            oracle.addAll(List.of(word("ab"), word("b")));
+            assertEquals(List.of(word("a")), oracle.generateTestWords(nothingEnabled(ALPHABET), List.of("a")).toList());
         }
     }
 

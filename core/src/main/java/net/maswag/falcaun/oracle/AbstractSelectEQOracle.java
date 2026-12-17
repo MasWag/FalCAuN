@@ -249,7 +249,11 @@ public abstract class AbstractSelectEQOracle implements EquivalenceOracle.MealyE
             return null;
         }
         int testSize = 0;
-        symbolList = new ArrayList<>(inputs);
+        if (!List.copyOf(inputs).equals(symbolList)) {
+            // The samples kept from the previous call may have other inputs or miss the new ones
+            currentSamples.clear();
+            symbolList = new ArrayList<>(inputs);
+        }
         if (!decoder().hasCandidate(length)) {
             LOGGER.warn("There is no nonempty admissible word of length {} ({}); no counterexample can be found!", length, lengthMode);
             return null;
