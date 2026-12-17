@@ -6,10 +6,12 @@ import net.automatalib.alphabet.Alphabet;
 import net.automatalib.alphabet.impl.Alphabets;
 import net.automatalib.automaton.fsa.impl.CompactDFA;
 import net.automatalib.word.Word;
+import net.maswag.falcaun.CountingContinuousNumericSUL;
 import net.maswag.falcaun.NumericSUL;
 import net.maswag.falcaun.PartialMealySUL;
 import net.maswag.falcaun.PrefixExecution;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
+import net.maswag.falcaun.signal.IOContinuousSignal;
 import net.maswag.falcaun.signal.IODiscreteSignal;
 import net.maswag.falcaun.signal.IOSignal;
 import net.maswag.falcaun.signal.SimpleSignalMapper;
@@ -307,6 +309,24 @@ class AdmissibleMembershipOracleTest {
             // As for the other words, the abstract output is not sufficient to compute the robustness
             assertEquals(2, sul.getExecutionCount());
         }
+    }
+
+    @Test
+    void continuousSULMustOverrideExecutePrefixToTerminateEarly() throws Exception {
+        Word<List<Double>> input = Word.fromSymbols(List.of(1.0), List.of(2.0));
+        // The intermediate observations are kept
+        PrefixExecution execution = new CountingContinuousNumericSUL(1.0).executePrefix(input);
+        assertFalse(execution.terminated());
+        assertEquals(3, assertInstanceOf(IOContinuousSignal.class, execution.trace()).getContinuousOutputSignal().size());
+        // They must not be lost silently if the SUL can terminate early
+        CountingContinuousNumericSUL terminating = new CountingContinuousNumericSUL(1.0) {
+            @Override
+            public boolean canTerminateEarly() {
+                return true;
+            }
+        };
+        assertThrows(UnsupportedOperationException.class, () -> terminating.executePrefix(input));
+        assertEquals(0, terminating.getExecutionCount());
     }
 
     @Test

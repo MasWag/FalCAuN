@@ -1,7 +1,15 @@
 """A discrete SUL that terminates when the running sum of the inputs reaches 3. A negative input is an error."""
 from typing import List
 
-import numpy as np
+
+class Truth:
+    """A truth value that is not a bool, like numpy.bool_."""
+
+    def __init__(self, value: bool):
+        self.value = value
+
+    def __bool__(self):
+        return self.value
 
 
 class SUL:
@@ -12,8 +20,7 @@ class SUL:
         return True
 
     def is_terminated(self):
-        # This is numpy.bool_ instead of bool
-        return np.float64(self.total) >= 3.0
+        return Truth(self.total >= 3.0)
 
     def step(self, inputSignal: List[float]) -> List[float]:
         assert not self.is_terminated(), "step() is called after the termination"

@@ -22,4 +22,20 @@ public interface ContinuousNumericSUL extends NumericSUL {
 
     @Override
     IOContinuousSignal<List<Double>> execute(Word<List<Double>> inputSignal) throws InterruptedException, ExecutionException;
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A continuous-time SUL that can terminate early must override this method to return an {@link IOContinuousSignal},
+     * because the timestamps of the observations are not available from {@link #step(List)}.
+     *
+     * @throws UnsupportedOperationException if the SUL can terminate early but does not override this method
+     */
+    @Override
+    default PrefixExecution executePrefix(Word<List<Double>> inputSignal) throws InterruptedException, ExecutionException {
+        if (canTerminateEarly()) {
+            throw new UnsupportedOperationException("A continuous-time SUL that can terminate early must override executePrefix");
+        }
+        return new PrefixExecution(this.execute(inputSignal), false);
+    }
 }

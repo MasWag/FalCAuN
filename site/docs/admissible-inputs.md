@@ -56,7 +56,7 @@ An admissible input may terminate the system during its execution, for example, 
 
 The output of the terminating input is kept, and the following inputs are not executed. Their abstract outputs are ⊥, and the robustness is of the executed inputs. An error of the simulator is not a termination. It must be reported by an exception.
 
-A SUL overriding `execute` for batch execution can override `executePrefix`, which returns the trace of the executed inputs and whether the system terminated. `execute` itself does not check the termination.
+A SUL overriding `execute` for batch execution can override `executePrefix`, which returns the trace of the executed inputs and whether the system terminated. `execute` itself does not check the termination. A `ContinuousNumericSUL` that can terminate early must override `executePrefix` to keep the timestamps of the observations.
 
 For a SUL in Python, add a method `is_terminated` to the class `SUL`:
 
