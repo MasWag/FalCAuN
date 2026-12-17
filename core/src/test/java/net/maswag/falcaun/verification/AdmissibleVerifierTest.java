@@ -14,6 +14,8 @@ import net.maswag.falcaun.oracle.DFAAdmissibleLanguage;
 import net.maswag.falcaun.oracle.GAKind;
 import net.maswag.falcaun.oracle.GASelectionKind;
 import net.maswag.falcaun.oracle.LengthMode;
+import net.maswag.falcaun.oracle.MealyFixedSetEQOracle;
+import net.maswag.falcaun.oracle.NumericMembershipOracle;
 import net.maswag.falcaun.signal.SimpleSignalMapper;
 import net.maswag.falcaun.temporal.AdaptiveSTLList;
 import net.maswag.falcaun.temporal.AdaptiveSTLUpdater;
@@ -35,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -348,6 +351,51 @@ class AdmissibleVerifierTest {
                 assertEquals(wpMethod ? 3 : 2, verifier.run().statistics().hypothesisStates());
                 assertEquals(List.of(), sul.getViolations());
             }
+        }
+    }
+
+    private static BlackBoxVerifier<List<Double>> blackBoxVerifier(NumericMembershipOracle memOracle) {
+        AdaptiveSTLUpdater<List<Double>> properties = properties(false, TAUTOLOGY);
+        properties.setMemOracle(memOracle);
+        return new BlackBoxVerifier<>(memOracle, null, properties, ALPHABET);
+    }
+
+    private static List<Word<String>> cornerCases(NumericMembershipOracle memOracle, int length, int minStep) {
+        MealyFixedSetEQOracle oracle = assertInstanceOf(MealyFixedSetEQOracle.class,
+                blackBoxVerifier(memOracle).addCornerCaseEQOracle(length, minStep));
+        return oracle.generateTestWords(null, ALPHABET).toList();
+    }
+
+    /**
+     * The corner cases truncated during the construction are the same as those truncated after it.
+     */
+    @Test
+    void cornerCasesAreTheTruncatedWords() {
+        PartialMealySUL sul = robot(Map.of());
+        try (NumericMembershipOracle restricted = new NumericMembershipOracle(sul, MAPPER, language(sul));
+             NumericMembershipOracle unrestricted = new NumericMembershipOracle(sul, MAPPER)) {
+            for (int length = 1; length <= 7; length++) {
+                for (int minStep = 1; minStep <= length; minStep++) {
+                    List<Word<String>> expected = cornerCases(unrestricted, length, minStep).stream()
+                            .map(language(sul)::longestAdmissiblePrefix).filter(w -> !w.isEmpty()).distinct().toList();
+                    assertEquals(expected, cornerCases(restricted, length, minStep));
+                }
+            }
+        }
+    }
+
+    @Test
+    void cornerCasesArePrunedDuringTheConstruction() {
+        AtomicInteger calls = new AtomicInteger();
+        // Only the empty word and "a" are admissible
+        AdmissibleLanguage<String> language = prefix -> {
+            calls.incrementAndGet();
+            return prefix.isEmpty() ? List.of("a") : List.of();
+        };
+        try (NumericMembershipOracle memOracle = new NumericMembershipOracle(robot(Map.of()), MAPPER, language)) {
+            // 3^30 words without the pruning
+            assertEquals(List.of(Word.fromLetter("a")), cornerCases(memOracle, 30, 1));
+            assertTrue(calls.get() < 1_000, calls.toString());
         }
     }
 
