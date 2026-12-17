@@ -23,8 +23,10 @@ import net.automatalib.serialization.etf.writer.Mealy2ETFWriterIO;
 import net.automatalib.util.automaton.transducer.MealyFilter;
 import net.automatalib.visualization.Visualization;
 import net.automatalib.word.Word;
+import net.maswag.falcaun.oracle.AdmissibleLanguage;
 import net.maswag.falcaun.oracle.EvaluationCountable;
 import net.maswag.falcaun.oracle.MealyFixedSetEQOracle;
+import net.maswag.falcaun.oracle.NumericMembershipOracle;
 import net.maswag.falcaun.oracle.StopDisprovedEQOracle;
 import net.maswag.falcaun.oracle.TimeoutEQOracle;
 import net.maswag.falcaun.temporal.AdaptiveSTLUpdater;
@@ -37,7 +39,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.*;
 import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static net.automatalib.util.automaton.Automata.stateCover;
 import static net.maswag.falcaun.abstraction.SignalDiscretizer.UNDEFINED_OUTPUT;
@@ -159,27 +161,39 @@ public class BlackBoxVerifier<I> {
     public EvaluationCountable.MealyEquivalenceOracle<String, String> addCornerCaseEQOracle(int length, int minStep) {
         MealyFixedSetEQOracle cornerCaseEqOracle =
                 new MealyFixedSetEQOracle(this.memOracle);
-        int step = length;
-        while (step >= minStep) {
-            List<Word<String>> cornerCase = new ArrayList<>();
-            int finalStep = step;
-            while (cornerCase.isEmpty() || cornerCase.get(0).size() < length) {
-                List<Word<String>> newSuffixes = inputAlphabet.stream().map(c ->
-                        Word.fromList(Collections.nCopies(finalStep, c))).collect(Collectors.toList());
-                if (cornerCase.isEmpty()) {
-                    cornerCase = newSuffixes;
-                } else {
-                    cornerCase = cornerCase.stream().flatMap(prefix ->
-                            newSuffixes.stream().map(prefix::concat)).collect(Collectors.toList());
-                }
-            }
-            // Limit the length of each corner cases and add them to the oracle
-            cornerCase.stream().map(word -> word.prefix(length)).forEach(cornerCaseEqOracle::add);
-            step /= 2;
+        for (int step = length; step > 0 && step >= minStep; step /= 2) {
+            cornerCases(length, step).forEach(cornerCaseEqOracle::add);
         }
         addEqOracle(cornerCaseEqOracle);
 
         return cornerCaseEqOracle;
+    }
+
+    /**
+     * Returns the words of the given length such that the input is changed only every {@code step} inputs.
+     * <p>
+     * If the admissible language is restricted, the words are truncated to their longest admissible prefixes without
+     * duplicates. They are truncated during the construction to avoid the exponentially many words with the same prefix.
+     */
+    private List<Word<String>> cornerCases(int length, int step) {
+        final AdmissibleLanguage<String> language = memOracle instanceof NumericMembershipOracle numeric
+                ? numeric.getAdmissibleLanguage() : AdmissibleLanguage.unrestricted(inputAlphabet);
+        final boolean restricted = !language.isUnrestricted(inputAlphabet);
+        List<Word<String>> words = List.of(Word.epsilon());
+        int size = 0;
+        while (size < length) {
+            final int currentSize = size;
+            final int blockSize = Math.min(step, length - size);
+            Stream<Word<String>> extended = words.stream().flatMap(prefix -> prefix.size() < currentSize
+                    ? Stream.of(prefix) // Already truncated
+                    : inputAlphabet.stream().map(input -> prefix.concat(Word.fromList(Collections.nCopies(blockSize, input)))));
+            if (restricted) {
+                extended = extended.map(language::longestAdmissiblePrefix).distinct();
+            }
+            words = extended.toList();
+            size += blockSize;
+        }
+        return words;
     }
 
     public void addEqOracle(PropertyOracle.MealyEquivalenceOracle<String, String> eqOracle) {

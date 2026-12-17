@@ -139,6 +139,13 @@ public class RobustnessOracle implements EvaluationCountable {
     }
 
     /**
+     * @return the language of the input words for which the robustness is defined, except for the empty word
+     */
+    AdmissibleLanguage<String> getAdmissibleLanguage() {
+        return owner.getAdmissibleLanguage();
+    }
+
+    /**
      * @return {@code true} if and only if the robustness is defined for the word, i.e., it is nonempty and admissible
      */
     private boolean isEvaluable(Word<String> input) {

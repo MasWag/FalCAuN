@@ -8,7 +8,6 @@ import de.learnlib.query.DefaultQuery;
 import lombok.Getter;
 import net.automatalib.automaton.transducer.MealyMachine;
 import net.automatalib.word.Word;
-import net.automatalib.word.WordBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,11 +22,14 @@ import static com.google.common.primitives.Doubles.min;
  * This class serves as a foundational framework for generating and evaluating test cases aimed at finding
  * counterexamples in Mealy machines. It is designed to be extended by specific implementations that define
  * the logic for selecting test cases and evaluating their costs.
+ * <p>
+ * All the test cases are nonempty words in the admissible language of the membership oracle. If it is restricted, the
+ * given length is interpreted by the {@link LengthMode}, which is {@link LengthMode#BOUNDED} by default.
  *
  * @author Masaki Waga {@literal <masakiwaga@gmail.com>}
  */
 public abstract class AbstractSelectEQOracle implements EquivalenceOracle.MealyEquivalenceOracle<String, String>,
-        EvaluationCountable.MealyEquivalenceOracle<String, String> {
+        RobustnessGuidedEQOracle {
     /**
      * Logger instance for this class, used for logging debug and error information during the execution of the equivalence oracle.
      */
@@ -62,6 +64,17 @@ public abstract class AbstractSelectEQOracle implements EquivalenceOracle.MealyE
      * The length of each generated test word. This parameter defines how long each test case will be, affecting the complexity and coverage of the tests.
      */
     private int length;
+
+    /**
+     * The interpretation of {@link #length} if the admissible language is restricted.
+     */
+    private LengthMode lengthMode = LengthMode.BOUNDED;
+
+    /**
+     * The decoder constructing the admissible test words, created by {@link #decoder()}.
+     */
+    @Nullable
+    private AdmissibleWordDecoder decoder;
 
     /**
      * The maximum number of test cases to evaluate before terminating the search for counterexamples. This parameter prevents infinite loops and ensures that the process does not run indefinitely.
@@ -146,14 +159,55 @@ public abstract class AbstractSelectEQOracle implements EquivalenceOracle.MealyE
         this.ltlOracle = ltlOracle;
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public void setLengthMode(LengthMode lengthMode) {
+        this.lengthMode = Objects.requireNonNull(lengthMode);
+        // The current samples may not have the right length any more
+        currentSamples.clear();
+    }
+
+    /**
+     * Returns the decoder constructing the admissible test words over {@link #symbolList}.
+     */
+    AdmissibleWordDecoder decoder() {
+        decoder = AdmissibleWordDecoder.of(decoder, memOracle, symbolList, lengthMode);
+        return decoder;
+    }
+
+    /**
+     * Returns whether the restricted admissible language has only one test word. It is useless to test it repeatedly.
+     */
+    private boolean isForced() {
+        return !decoder().isUnrestricted() && decoder().isForced(length);
+    }
+
+    /**
+     * Returns the inputs that can be chosen after a prefix of a test word.
+     */
+    List<String> eligibleInputs(Word<String> prefix) {
+        return decoder().eligibleInputs(prefix, length);
+    }
+
+    /**
+     * Replaces an input of a test word, and makes the following inputs admissible.
+     *
+     * @param input one of {@link #eligibleInputs} after the prefix before {@code index}
+     * @see AdmissibleWordDecoder#replace
+     */
+    Word<String> replaceInput(Word<String> word, int index, String input) {
+        return decoder().replace(word, index, input, length);
+    }
+
     /**
      * Resets the list of current samples by clearing it and generating a new set of random test words. This method is used to refresh the initial set of test cases when necessary.
      */
     private void resetSamples() {
         currentSamples.clear();
 
-        for (int i = 0; i < generationSize; i++) {
-            currentSamples.add(generateTestWord(symbolList));
+        final int size = isForced() ? 1 : generationSize;
+        for (int i = 0; i < size; i++) {
+            currentSamples.add(decoder().sample(random, length));
         }
     }
 
@@ -195,7 +249,15 @@ public abstract class AbstractSelectEQOracle implements EquivalenceOracle.MealyE
             return null;
         }
         int testSize = 0;
-        symbolList = new ArrayList<>(inputs);
+        if (!List.copyOf(inputs).equals(symbolList)) {
+            // The samples kept from the previous call may have other inputs or miss the new ones
+            currentSamples.clear();
+            symbolList = new ArrayList<>(inputs);
+        }
+        if (!decoder().hasCandidate(length)) {
+            LOGGER.warn("There is no nonempty admissible word of length {} ({}); no counterexample can be found!", length, lengthMode);
+            return null;
+        }
 
         if (resetWord || currentSamples.isEmpty()) {
             resetSamples();
@@ -231,6 +293,9 @@ public abstract class AbstractSelectEQOracle implements EquivalenceOracle.MealyE
                 map.put(result, sample);
             }
             LOGGER.debug("Test size: {}", testSize);
+            if (isForced()) {
+                return null;
+            }
 
             List<Word<String>> goodSamples = map.entries().stream().limit(generationSize).map(Map.Entry::getValue).collect(Collectors.toList());
 
@@ -244,25 +309,6 @@ public abstract class AbstractSelectEQOracle implements EquivalenceOracle.MealyE
         } while (testSize < maxTests);
 
         return null;
-    }
-
-    /**
-     * Generates a random test word of the specified length using the provided list of possible input symbols. This method is used to create initial test cases for evaluation.
-     *
-     * @param symbolList A list containing all possible input symbols that can be used in the test cases.
-     * @return A randomly generated {@code Word} of the specified length.
-     */
-    private Word<String> generateTestWord(List<? extends String> symbolList) {
-        final int numSyms = symbolList.size();
-        final WordBuilder<String> result = new WordBuilder<>(length);
-
-        for (int j = 0; j < length; ++j) {
-            int symidx = random.nextInt(numSyms);
-            String sym = symbolList.get(symidx);
-            result.append(sym);
-        }
-
-        return result.toWord();
     }
 
     /**

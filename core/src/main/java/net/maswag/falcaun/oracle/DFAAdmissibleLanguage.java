@@ -85,8 +85,25 @@ public class DFAAdmissibleLanguage<I> implements AdmissibleLanguage<I> {
         return word;
     }
 
+    /**
+     * @return the initial state of the trimmed DFA. Two words reaching the same state have the same continuations.
+     */
+    Integer initialState() {
+        return dfa.getInitialState();
+    }
+
+    /**
+     * @return the inputs enabled at a state of the trimmed DFA
+     */
+    Collection<I> enabledInputs(Integer state) {
+        return dfa.getLocalInputs(state);
+    }
+
+    /**
+     * @return the next state, or null if the input is not enabled
+     */
     @Nullable
-    private Integer successor(Integer state, I input) {
+    Integer successor(Integer state, I input) {
         // AutomataLib throws an exception for the symbols not in the alphabet
         return dfa.getInputAlphabet().containsSymbol(input) ? dfa.getSuccessor(state, input) : null;
     }

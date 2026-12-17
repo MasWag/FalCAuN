@@ -19,6 +19,8 @@ val dfa = AutomatonBuilders.newDFA(alphabet)
 
 NumericSULVerifier(sul, signalStep, properties, mapper, DFAAdmissibleLanguage(dfa)).use { verifier ->
     verifier.addCornerCaseEQOracle(signalLength, 1)
+    verifier.addHillClimbingEQOracleAll(signalLength, random, maxTest, generationSize, childrenSize, false)
+    verifier.addWpMethodEQOracle(1)
     val result = verifier.run()
 }
 ```
@@ -34,6 +36,8 @@ val language = AdmissibleLanguage<String> { prefix ->
 ```
 
 Without an admissible language, all the input words are admissible, as before.
+
+[PickAndPlace.java](https://github.com/MasWag/FalCAuN/blob/master/examples/src/main/java/net/maswag/falcaun/example/PickAndPlace.java) is a runnable example with a synthetic robot.
 
 Semantics
 ---------
@@ -69,13 +73,34 @@ class SUL:
 
 A Python SUL with `is_terminated` is executed by `step` even if it has `exec`, because `exec` does not tell how many inputs were executed. In `PythonContinuousNumericSUL`, each step must have at least one new observation. It does not have to be at the end of the step, for example, because the system terminates during the step. `step` can return all the observations from the beginning or only the new ones.
 
+Equivalence testing
+-------------------
+
+Except for the Wp-method and the breadth-first exploration, the equivalence oracles construct their test words only from the enabled inputs. After each prefix u, the choices are the inputs of the alphabet in E(u), in the order of the alphabet. The learned Mealy machine is not used to decide the choices because it may be wrong.
+
+- **Hill climbing, simulated annealing, mutate-select, and genetic algorithms** represent a test word by the indices of its inputs in the choices. If an input is changed, the choices after it may also change. Thus, the following inputs are chosen again by the same indices, modulo the numbers of the choices. For example, if the admissible words are `ax`, `by`, and their prefixes, changing `a` to `b` in `ax` results in `by`.
+- **Random words and random walk** choose each input uniformly from the choices. A random walk restarts if there is no choice.
+- **Complete exploration** enumerates only the admissible words.
+- **Corner case** and the other fixed words are truncated to their longest admissible prefixes, without duplicates.
+- **Wp-method and breadth-first exploration** use the words over the whole alphabet. The inputs not enabled are not executed but answered with ⊥. Thus, they test which inputs are enabled in each state, as the learning algorithm does. The oracles above cannot find that the learned Mealy machine enables too many inputs. Use the Wp-method in addition to them if you need a precise model.
+
+A test word can be shorter than the given length if it has no admissible continuation. This includes the minimum lengths of the random words and of the complete exploration. The empty word is never tested. To use only the words of exactly the given length in the oracles guided by the robustness, call `setLengthMode` before adding them:
+
+```kotlin
+verifier.setLengthMode(LengthMode.EXACT)
+verifier.addHillClimbingEQOracleAll(signalLength, random, maxTest, generationSize, childrenSize, false)
+```
+
+If no admissible word has the given length, these oracles test nothing. For a DFA, the words of the given length are found efficiently. For a language given by a function, this may call the function for exponentially many words in the length if there are many dead ends.
+
 Supported equivalence oracles
 -----------------------------
 
 | Equivalence oracle | Restricted admissible language | SUL that can terminate early |
 |---|---|---|
-| Corner case, random words, Wp-method, breadth-first, complete exploration | supported | supported |
-| Hill climbing, simulated annealing, mutate-select, genetic algorithms | not yet | supported |
-| Random walk | not yet | not yet |
+| Corner case, random words, complete exploration | supported (only admissible words) | supported |
+| Hill climbing, simulated annealing, mutate-select, genetic algorithms | supported (only admissible words) | supported |
+| Wp-method, breadth-first | supported (all words, answered with ⊥) | supported |
+| Random walk | supported (only admissible words) | not supported |
 
-The supported oracles may generate inadmissible words. They are answered with ⊥ and can refine the learned Mealy machine. Adding an oracle that is not supported throws an `UnsupportedOperationException`.
+The random walk executes the SUL step by step through caches, which do not tell the termination. Adding it for a SUL that can terminate early throws an `UnsupportedOperationException`.

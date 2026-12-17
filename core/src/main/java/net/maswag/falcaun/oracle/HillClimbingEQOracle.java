@@ -33,6 +33,11 @@ public class HillClimbingEQOracle extends AbstractSelectEQOracle {
 
     /**
      * Generate the stream returning the neighborhood of the given word
+     * <p>
+     * A neighbor is obtained by replacing one input with another input eligible after the same prefix. If the admissible
+     * language is restricted, the inputs after it are chosen again by their indices in the eligible inputs, so all the
+     * neighbors are admissible. Otherwise, the other inputs are unchanged. The neighbors are distinct, and the
+     * neighborhood is empty if there is no other input at any index.
      *
      * @param input the input word
      * @return the stream returning the neighborhood of the given word
@@ -42,14 +47,10 @@ public class HillClimbingEQOracle extends AbstractSelectEQOracle {
         Collections.shuffle(indices, this.random);
         return indices.stream().flatMap(
                 index -> {
-                    List<String> symbolList = new ArrayList<>(this.symbolList);
-                    Collections.shuffle(symbolList, this.random);
-                    return symbolList.stream().filter(s -> !s.equals(input.getSymbol(index))).map(s ->
-                    {
-                        List<String> tmp = input.stream().collect(Collectors.toList());
-                        tmp.set(index, s);
-                        return Word.fromList(tmp);
-                    });
+                    List<String> choices = new ArrayList<>(eligibleInputs(input.prefix(index)));
+                    Collections.shuffle(choices, this.random);
+                    return choices.stream().filter(s -> !s.equals(input.getSymbol(index)))
+                            .map(s -> replaceInput(input, index, s));
                 });
     }
 }

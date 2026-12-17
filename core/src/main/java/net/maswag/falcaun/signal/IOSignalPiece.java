@@ -1,6 +1,7 @@
 package net.maswag.falcaun.signal;
 
 import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
 /**
@@ -9,9 +10,13 @@ import lombok.Getter;
  * This class encapsulates an input signal and its corresponding output signal for a single time step.
  * It is used to store and manage the input-output pairs during simulations, verifications, and other analyses of system behavior.
  *
+ * <p>
+ * The equality is by the signals: the step-wise SUL caches of LearnLib compare the outputs of repeated executions.
+ *
  * @param <I> The type of the input and output signals.
  */
 @Getter
+@EqualsAndHashCode
 @AllArgsConstructor
 public class IOSignalPiece<I> {
     /**
