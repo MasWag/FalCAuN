@@ -98,8 +98,12 @@ class BestObservedInputsTest {
         return entries.stream().map(BestObservedInputs.Entry::id).toList();
     }
 
-    private static List<Optional<TemporalLogic<List<Double>>>> formulas(List<BestObservedInputs.Entry> entries) {
-        return entries.stream().map(BestObservedInputs.Entry::formula).toList();
+    private static List<Optional<String>> formulas(List<BestObservedInputs.Entry> entries) {
+        return entries.stream().map(BestObservedInputs.Entry::formulaText).toList();
+    }
+
+    private static Optional<String> text(TemporalLogic<List<Double>> formula) {
+        return Optional.of(formula.toString());
     }
 
     private static void add(NumericSULVerifier verifier, RobustnessSearch search, Function<IOSignal<List<Double>>, Double> cost,
@@ -128,7 +132,7 @@ class BestObservedInputsTest {
             assertTrue(result.statistics().learningRounds() > 1);
             BestObservedInputs best = verifier.getBestObservedInputs();
             assertEquals(List.of("property-0", "property-1", "property-2"), ids(best.targets()));
-            assertEquals(List.of(Optional.of(VIOLATED), Optional.of(unscheduled), Optional.of(SATISFIED)), formulas(best.targets()));
+            assertEquals(List.of(text(VIOLATED), text(unscheduled), text(SATISFIED)), formulas(best.targets()));
             assertEquals(List.of(), best.otherCosts());
             assertEquals(expected(violatedLog), best.targets().get(0).observation());
             assertEquals(expected(List.of()), best.targets().get(1).observation());
@@ -159,10 +163,10 @@ class BestObservedInputsTest {
             }
             verifier.run();
             BestObservedInputs best = verifier.getBestObservedInputs();
-            assertEquals(List.of(Optional.of(original)), formulas(best.targets()));
+            assertEquals(List.of(text(original)), formulas(best.targets()));
             assertEquals(expected(logs.get(1)), best.targets().get(0).observation());
             assertEquals(List.of("cost-0"), ids(best.otherCosts()));
-            assertEquals(List.of(Optional.of(scheduled.get(0))), formulas(best.otherCosts()));
+            assertEquals(List.of(text(scheduled.get(0))), formulas(best.otherCosts()));
             assertEquals(expected(logs.get(0)), best.otherCosts().get(0).observation());
             // The strengthened formula has a lower score
             assertTrue(best.otherCosts().get(0).observation().robustness().orElseThrow()
@@ -180,12 +184,12 @@ class BestObservedInputsTest {
             BestObservedInputs best = verifier.getBestObservedInputs();
             // The duplicate is the same property
             assertEquals(List.of("property-0", "property-1"), ids(best.targets()));
-            assertEquals(List.of(Optional.of(original), Optional.of(VIOLATED)), formulas(best.targets()));
+            assertEquals(List.of(text(original), text(VIOLATED)), formulas(best.targets()));
             assertEquals(Status.FINITE, best.targets().get(0).observation().status());
             // This property is falsified by model checking before its search starts, so it has no score
             assertEquals(List.of(VIOLATED), result.falsified());
             assertEquals(Status.NO_VALID_SCORE, best.targets().get(1).observation().status());
-            assertEquals(List.of(Optional.of(SATISFIED)), formulas(best.otherCosts()));
+            assertEquals(List.of(text(SATISFIED)), formulas(best.otherCosts()));
         }
     }
 

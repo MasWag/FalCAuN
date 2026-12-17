@@ -134,8 +134,26 @@ class BestObservationTest {
         assertThrows(IllegalArgumentException.class, () -> best(1, Status.FINITE, Double.POSITIVE_INFINITY, "a"));
         assertThrows(IllegalArgumentException.class, () -> best(1, Status.FINITE, Double.NaN, "a"));
         assertThrows(IllegalArgumentException.class, () -> best(0, Status.FINITE, 1.0, "a"));
-        assertThrows(IllegalArgumentException.class, () -> new BestObservation(1, Status.FINITE, OptionalDouble.of(1.0),
-                Optional.of(word("a")), Optional.of(word("a"))));
+        assertThrows(IllegalArgumentException.class, () -> best(-1, Status.FINITE, 1.0, "a"));
+        assertThrows(IllegalArgumentException.class, () -> finite(Word.epsilon(), Optional.empty()));
+        // The requested word must be a proper extension of the executed one
+        for (String requested : List.of("ab", "a", "bab")) {
+            assertThrows(IllegalArgumentException.class, () -> finite(word("ab"), Optional.of(word(requested))), requested);
+        }
+        assertEquals(word("aba"), finite(word("ab"), Optional.of(word("aba"))).requestedInput().orElseThrow());
+        // Without any score
+        assertThrows(IllegalArgumentException.class, () -> none(-1, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> none(1, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> none(0, Optional.of(word("a"))));
+        assertEquals(BestObservation.NONE, none(0, Optional.empty()));
+    }
+
+    private static BestObservation finite(Word<String> executed, Optional<Word<String>> requested) {
+        return new BestObservation(1, Status.FINITE, OptionalDouble.of(1.0), Optional.of(executed), requested);
+    }
+
+    private static BestObservation none(int count, Optional<Word<String>> requested) {
+        return new BestObservation(count, Status.NO_VALID_SCORE, OptionalDouble.empty(), Optional.empty(), requested);
     }
 
     @Test

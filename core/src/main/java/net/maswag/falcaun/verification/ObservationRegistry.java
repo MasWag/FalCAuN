@@ -30,12 +30,10 @@ final class ObservationRegistry {
             this(id, costFunc, new BestObservationRecorder());
         }
 
-        @SuppressWarnings("unchecked")
         private BestObservedInputs.Entry snapshot() {
-            // A formula that is a function of IOSignal<List<Double>> is a TemporalLogic<List<Double>>
+            // The formula itself is not exposed because it is mutable
             return new BestObservedInputs.Entry(id,
-                    costFunc.filter(TemporalLogic.class::isInstance).map(f -> (TemporalLogic<List<Double>>) f),
-                    recorder.getBest());
+                    costFunc.filter(TemporalLogic.class::isInstance).map(Object::toString), recorder.getBest());
         }
     }
 

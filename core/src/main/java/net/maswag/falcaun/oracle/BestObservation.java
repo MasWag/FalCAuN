@@ -22,10 +22,10 @@ import java.util.OptionalDouble;
  * @param scoreCount     the number of the observed scores
  * @param status         the kind of the lowest score
  * @param robustness     the lowest score; empty if and only if no score is observed. This can be infinite.
- * @param executedInput  the executed abstract input word giving the lowest score; empty if and only if no score is
- *                       observed. If the same score is observed for several words, this is the first one.
+ * @param executedInput  the executed abstract input word giving the lowest score, which is not the empty word; empty if
+ *                       and only if no score is observed. If the same score is observed for several words, this is the first one.
  * @param requestedInput the requested abstract input word if it is different from {@code executedInput}, i.e., if the
- *                       system terminated before executing all of it
+ *                       system terminated before executing all of it. {@code executedInput} is its proper prefix.
  */
 public record BestObservation(int scoreCount, Status status, OptionalDouble robustness,
                               Optional<Word<String>> executedInput, Optional<Word<String>> requestedInput) {
@@ -69,11 +69,16 @@ public record BestObservation(int scoreCount, Status status, OptionalDouble robu
         Objects.requireNonNull(requestedInput);
         final boolean observed = robustness.isPresent();
         if (status != (observed ? Status.of(robustness.getAsDouble()) : Status.NO_VALID_SCORE)
-                || observed != (scoreCount > 0) || observed != executedInput.isPresent()
-                || (requestedInput.isPresent() && requestedInput.equals(executedInput))) {
+                || scoreCount < 0 || observed != (scoreCount > 0) || observed != executedInput.isPresent()
+                || executedInput.filter(Word::isEmpty).isPresent()
+                || (requestedInput.isPresent() && !isProperPrefix(executedInput, requestedInput.get()))) {
             throw new IllegalArgumentException("Inconsistent observation: " + scoreCount + " " + status + " "
                     + robustness + " " + executedInput + " " + requestedInput);
         }
+    }
+
+    private static boolean isProperPrefix(Optional<Word<String>> prefix, Word<String> word) {
+        return prefix.filter(p -> p.length() < word.length() && p.isPrefixOf(word)).isPresent();
     }
 
     /**

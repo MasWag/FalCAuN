@@ -1,7 +1,6 @@
 package net.maswag.falcaun.verification;
 
 import net.maswag.falcaun.oracle.BestObservation;
-import net.maswag.falcaun.temporal.TemporalLogic;
 
 import java.util.List;
 import java.util.Objects;
@@ -34,14 +33,15 @@ public record BestObservedInputs(List<Entry> targets, List<Entry> otherCosts) {
      * @param id          the identifier, which is unique and not changed during the lifetime of the verifier:
      *                    {@code property-i} for the i-th original property and {@code cost-i} for the i-th other cost
      *                    function, starting from 0. Structurally equal properties are one property.
-     * @param formula     the formula; empty for a property given only as an LTL formula and for a cost function that is
-     *                    not a formula
+     * @param formulaText the string representation of the formula; empty for a property given only as an LTL formula and
+     *                    for a cost function that is not a formula. This is only for display because different formulas
+     *                    can have the same string representation. Use {@code id} to distinguish the entries.
      * @param observation the lowest score and its input word
      */
-    public record Entry(String id, Optional<TemporalLogic<List<Double>>> formula, BestObservation observation) {
+    public record Entry(String id, Optional<String> formulaText, BestObservation observation) {
         public Entry {
             Objects.requireNonNull(id);
-            Objects.requireNonNull(formula);
+            Objects.requireNonNull(formulaText);
             Objects.requireNonNull(observation);
         }
     }

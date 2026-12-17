@@ -35,7 +35,7 @@ Contents of the report
 `targets` has one entry for each original property, in their order. Each entry has the following.
 
 - `id`: `property-0`, `property-1`, and so on. It is not changed during the lifetime of the verifier. Structurally equal properties are one property.
-- `formula`: the property. It is empty if the property is given only as an LTL formula.
+- `formulaText`: the string representation of the property, for display. It is empty if the property is given only as an LTL formula. Use `id` to distinguish the properties.
 - `observation`: the lowest score.
     - `scoreCount`: the number of the observed scores.
     - `status`: see below.
