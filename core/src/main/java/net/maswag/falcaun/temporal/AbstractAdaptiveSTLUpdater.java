@@ -17,6 +17,7 @@ import net.automatalib.modelchecker.ltsmin.monitor.LTSminMonitorIOBuilder;
 import net.automatalib.modelchecking.ModelChecker;
 import net.automatalib.alphabet.Alphabet;
 import net.automatalib.word.Word;
+import net.maswag.falcaun.abstraction.SignalDiscretizer;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -48,6 +49,7 @@ public abstract class AbstractAdaptiveSTLUpdater<I> implements AdaptiveSTLUpdate
     protected EmptinessOracle.MealyEmptinessOracle<String, String> emptinessOracle;
     /**
      * The model checker used to verify properties against a Mealy machine, ensuring that the system meets specified Signal Temporal Logic (STL) requirements.
+     * The transitions with {@link SignalDiscretizer#UNDEFINED_OUTPUT}, i.e., the inputs that cannot be executed, are ignored.
      */
     @NotNull
     protected ModelChecker.MealyModelChecker<String, String, String, MealyMachine<?, String, ?, String>> modelChecker;
@@ -94,6 +96,8 @@ public abstract class AbstractAdaptiveSTLUpdater<I> implements AdaptiveSTLUpdate
         modelChecker = new LTSminMonitorIOBuilder<String, String>()
                 .withString2Input(EDGE_PARSER)
                 .withString2Output(EDGE_PARSER)
+                // The properties are only on the executable behavior
+                .withSkipOutputs(Set.of(SignalDiscretizer.UNDEFINED_OUTPUT))
                 .create();
     }
 

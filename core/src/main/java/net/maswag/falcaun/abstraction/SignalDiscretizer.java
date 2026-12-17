@@ -13,6 +13,15 @@ import java.util.stream.Collectors;
 
 public interface SignalDiscretizer extends SULMapper<String, String, List<Double>, IOSignalPiece<List<Double>>> {
     /**
+     * The abstract output &perp; of an input that is not executed, either because it is not admissible
+     * ({@link net.maswag.falcaun.oracle.AdmissibleLanguage}) or because the system has already terminated
+     * ({@link net.maswag.falcaun.NumericSUL#isTerminated()}).
+     * <p>
+     * This is reserved: {@link #mapOutput(IOSignalPiece)} must not return it. There is no corresponding concrete output.
+     */
+    String UNDEFINED_OUTPUT = "\u22A5";
+
+    /**
      * Maps an abstract input string to a concrete list of double values.
      *
      * @param s The abstract input string to map.

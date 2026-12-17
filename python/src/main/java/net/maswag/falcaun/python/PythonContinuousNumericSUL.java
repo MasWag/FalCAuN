@@ -6,6 +6,7 @@ import jep.JepException;
 import net.automatalib.word.Word;
 import net.automatalib.word.WordBuilder;
 import net.maswag.falcaun.ContinuousNumericSUL;
+import net.maswag.falcaun.PrefixExecution;
 import net.maswag.falcaun.signal.ExtendedIOSignalPiece;
 import net.maswag.falcaun.signal.IOContinuousSignal;
 import net.maswag.falcaun.signal.IOSignalPiece;
@@ -90,6 +91,31 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
     @Override
     public boolean canFork() {
         return this.model.canFork();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The SUL can terminate early if the Python SUL has a method {@code is_terminated()} (see
+     * {@link PythonModel#isTerminated()}).
+     */
+    @Override
+    public boolean canTerminateEarly() {
+        return this.model.canTerminateEarly();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws SULException if {@code is_terminated()} of the Python SUL fails
+     */
+    @Override
+    public boolean isTerminated() throws SULException {
+        try {
+            return this.model.isTerminated();
+        } catch (JepException e) {
+            throw new SULException(e);
+        }
     }
 
     /**
@@ -222,13 +248,66 @@ public class PythonContinuousNumericSUL implements ContinuousNumericSUL, Closeab
             post();
         }
 
+        return constructSignal(inputSignal, ret, false);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * If the Python model has an {@code is_terminated} method, the inputs are executed by {@code step} even if the model
+     * has an {@code exec} method, because {@code exec} does not tell how many inputs were executed. The last step before
+     * the termination may be shorter than the signal step, but it must have at least one observation.
+     */
+    @Override
+    public PrefixExecution executePrefix(@Nonnull Word<List<Double>> inputSignal)
+            throws InterruptedException, ExecutionException {
+        if (!canTerminateEarly() || inputSignal.isEmpty()) {
+            return new PrefixExecution(execute(inputSignal), false);
+        }
+        @SuppressWarnings("rawtypes")
+        ArrayList<?> ret = null;
+        int executed = 0;
+        boolean terminated = false;
+
+        pre();
+        try {
+            while (!terminated && executed < inputSignal.size()) {
+                List<Double> input = inputSignal.getSymbol(executed);
+                this.inputSignal.add(input);
+                ret = this.model.step(input);
+                executed++;
+                terminated = this.model.isTerminated();
+            }
+        } catch (JepException exc) {
+            throw new ExecutionException(exc);
+        } finally {
+            post();
+        }
+        return new PrefixExecution(constructSignal(inputSignal.prefix(executed), ret, terminated), terminated);
+    }
+
+    /**
+     * Constructs the input/output signal of an execution.
+     *
+     * @param inputSignal the executed inputs
+     * @param ret         the raw list returned by Jep
+     * @param terminated  whether the system terminated by the last input
+     * @throws IllegalStateException if the system terminated without any observation of the last input
+     */
+    private IOContinuousSignal<List<Double>> constructSignal(Word<List<Double>> inputSignal, ArrayList<?> ret, boolean terminated) {
         var values = constructValueWithTime(ret);
+        // The observations of the i-th input are in ((i - 1) * signalStep, i * signalStep]. We must not reuse the
+        // observation of the previous input.
+        if (terminated && inputSignal.size() > 1
+                && values.getTimestamps().get(values.size() - 1) <= (inputSignal.size() - 2) * this.signalStep) {
+            throw new IllegalStateException("The Python SUL terminated without any observation of the last input");
+        }
 
         WordBuilder<List<Double>> builder = new WordBuilder<>();
         for (int i = 0; i < inputSignal.size(); i++) {
             builder.add(values.at(i * this.signalStep));
         }
-        return new IOContinuousSignal<>(inputSignal, builder.toWord(), values, this.signalStep);
+        return new IOContinuousSignal<>(inputSignal, builder.toWord(), values, this.signalStep, terminated);
     }
 
     /**

@@ -53,6 +53,56 @@ public interface NumericSUL extends SUL<List<Double>, IOSignalPiece<List<Double>
     }
 
     /**
+     * Returns whether the system can terminate before all the given inputs are executed, e.g., because it fails to
+     * complete an instruction. If this is {@code true}, {@link #isTerminated()} must be implemented.
+     * <p>
+     * This is a static property of the SUL, shared by its forks. The default implementation returns {@code false}.
+     */
+    default boolean canTerminateEarly() {
+        return false;
+    }
+
+    /**
+     * Returns whether the system terminated in the current step-wise execution session, i.e., {@link #step(Object)}
+     * must not be called any more until the next session. The output of the last step is still a genuine observation.
+     * <p>
+     * A termination is a behavior of the system. A failure of the execution, e.g., an error of the simulator, must be
+     * reported by an exception.
+     */
+    default boolean isTerminated() {
+        return false;
+    }
+
+    /**
+     * Executes an input word from the initial state until all the inputs are executed or the system terminates.
+     * <p>
+     * If the SUL cannot terminate early ({@link #canTerminateEarly()}), the default implementation is the same as
+     * {@link #execute(Word)}. Otherwise, the inputs are executed using {@link #step(Object)} until
+     * {@link #isTerminated()} holds. Unlike this method, {@link #execute(Word)} does not check the termination.
+     *
+     * @param inputSignal the input word
+     * @return the input/output signal of the executed inputs. At least one input is executed unless
+     * {@code inputSignal} is empty.
+     */
+    default PrefixExecution executePrefix(Word<List<Double>> inputSignal) throws InterruptedException, ExecutionException {
+        if (!canTerminateEarly()) {
+            return new PrefixExecution(this.execute(inputSignal), false);
+        }
+        List<List<Double>> outputs = new ArrayList<>();
+        boolean terminated = false;
+        this.pre();
+        try {
+            while (!terminated && outputs.size() < inputSignal.size()) {
+                outputs.add(this.step(inputSignal.getSymbol(outputs.size())).getOutputSignal());
+                terminated = this.isTerminated();
+            }
+        } finally {
+            this.post();
+        }
+        return new PrefixExecution(new IODiscreteSignal<>(inputSignal.prefix(outputs.size()), Word.fromList(outputs)), terminated);
+    }
+
+    /**
      * Returns the number of the executions of the SUL.
      * <p>
      * What is counted as an execution is backend specific. Typically, it is the number of the sessions, i.e.,

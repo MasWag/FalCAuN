@@ -74,6 +74,31 @@ public class PythonNumericSUL implements NumericSUL, Closeable {
     }
 
     /**
+     * {@inheritDoc}
+     * <p>
+     * The SUL can terminate early if the Python SUL has a method {@code is_terminated()} (see
+     * {@link PythonModel#isTerminated()}).
+     */
+    @Override
+    public boolean canTerminateEarly() {
+        return this.model.canTerminateEarly();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws SULException if {@code is_terminated()} of the Python SUL fails
+     */
+    @Override
+    public boolean isTerminated() throws SULException {
+        try {
+            return this.model.isTerminated();
+        } catch (JepException e) {
+            throw new SULException(e);
+        }
+    }
+
+    /**
      * Clear the executionCount and the time measure.
      */
     @Override

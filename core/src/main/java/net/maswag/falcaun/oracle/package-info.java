@@ -8,5 +8,9 @@
  * counterexamples minimizing the robustness obtained through a {@link net.maswag.falcaun.oracle.RobustnessOracle}.
  * They are usually configured through {@link net.maswag.falcaun.verification.NumericSULVerifier} rather than
  * constructed directly.</p>
+ *
+ * <p>The input words that can be executed may be restricted by an
+ * {@link net.maswag.falcaun.oracle.AdmissibleLanguage}, e.g., given by a DFA
+ * ({@link net.maswag.falcaun.oracle.DFAAdmissibleLanguage}).</p>
  */
 package net.maswag.falcaun.oracle;

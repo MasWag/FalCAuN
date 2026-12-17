@@ -20,6 +20,7 @@ import net.automatalib.modelchecker.ltsmin.monitor.LTSminMonitorIOBuilder;
 import net.automatalib.modelchecking.ModelChecker;
 import net.automatalib.serialization.dot.GraphDOT;
 import net.automatalib.serialization.etf.writer.Mealy2ETFWriterIO;
+import net.automatalib.util.automaton.transducer.MealyFilter;
 import net.automatalib.visualization.Visualization;
 import net.automatalib.word.Word;
 import net.maswag.falcaun.oracle.EvaluationCountable;
@@ -39,6 +40,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static net.automatalib.util.automaton.Automata.stateCover;
+import static net.maswag.falcaun.abstraction.SignalDiscretizer.UNDEFINED_OUTPUT;
 
 /**
  * Verifies a black-box system against specified properties using various equivalence oracles and model checking techniques.
@@ -85,6 +87,8 @@ public class BlackBoxVerifier<I> {
     private final AdaptiveSTLUpdater<I> properties;
     /**
      * The model checker used to verify the learned Mealy machine against Signal Temporal Logic (STL) properties.
+     * The transitions with {@link net.maswag.falcaun.abstraction.SignalDiscretizer#UNDEFINED_OUTPUT}, i.e., the inputs
+     * that cannot be executed, are ignored.
      */
     private final ModelChecker.MealyModelChecker<String, String, String, MealyMachine<?, String, ?, String>> modelChecker;
     /**
@@ -115,7 +119,8 @@ public class BlackBoxVerifier<I> {
 
         // Create model checker
         modelChecker = new LTSminMonitorIOBuilder<String, String>()
-                .withString2Input(EDGE_PARSER).withString2Output(EDGE_PARSER).create();
+                .withString2Input(EDGE_PARSER).withString2Output(EDGE_PARSER)
+                .withSkipOutputs(Set.of(UNDEFINED_OUTPUT)).create();
 
         // create an equivalence oracle, that first searches for a counter example using the ltl properties, and next
         this.eqOracle = new MealyEQOracleChain<>(this.properties);
@@ -262,12 +267,22 @@ public class BlackBoxVerifier<I> {
 
     /**
      * Write the ETF of the learned Mealy machine.
+     * <p>
+     * The transitions with {@link net.maswag.falcaun.abstraction.SignalDiscretizer#UNDEFINED_OUTPUT} are omitted as in
+     * the model checking.
      *
      * @param os Write the ETF to {@code os}
      */
     public void writeETFLearnedMealy(OutputStream os) {
         Mealy2ETFWriterIO<String, String> writer = Mealy2ETFWriterIO.getInstance();
-        writer.writeModel(os, learnedMealy, this.inputAlphabet);
+        writer.writeModel(os, hasUndefinedOutput(learnedMealy)
+                ? MealyFilter.pruneTransitionsWithOutput(learnedMealy, this.inputAlphabet, UNDEFINED_OUTPUT)
+                : learnedMealy, this.inputAlphabet);
+    }
+
+    private <S> boolean hasUndefinedOutput(MealyMachine<S, String, ?, String> mealy) {
+        return mealy.getStates().stream().anyMatch(state ->
+                this.inputAlphabet.stream().anyMatch(input -> UNDEFINED_OUTPUT.equals(mealy.getOutput(state, input))));
     }
 
     /**
@@ -317,13 +332,18 @@ public class BlackBoxVerifier<I> {
                 }
                 continue;
             }
-            boolean confirmed = violates(ltlProperty, input, sutOutput);
-            Counterexample<I> cex = new Counterexample<>(stlProperty, input, witness.computeOutput(input),
-                    sutOutput, confirmed, witness);
+            // Only the executed inputs are evidence of the violation. The others, if any, are the inputs not admissible
+            // or after the termination of the system.
+            final int undefined = sutOutput.asList().indexOf(UNDEFINED_OUTPUT);
+            final int executed = undefined < 0 ? input.length() : undefined;
+            final boolean confirmed = violates(ltlProperty, input.prefix(executed), sutOutput.prefix(executed));
+            final int length = confirmed ? executed : input.length();
+            Counterexample<I> cex = new Counterexample<>(stlProperty, input.prefix(length),
+                    witness.computeOutput(input).prefix(length), sutOutput.prefix(length), confirmed, witness);
             counterexamples.add(cex);
             if (!confirmed) {
                 log.warn("The counterexample {} for {} is not confirmed by the SUL: the learned model outputs {} but the SUL outputs {}",
-                        input, stlProperty, cex.hypothesisOutput(), cex.sutOutput());
+                        cex.abstractInput(), stlProperty, cex.hypothesisOutput(), cex.sutOutput());
                 unresolved.add(stlProperty);
             }
         }

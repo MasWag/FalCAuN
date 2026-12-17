@@ -9,10 +9,12 @@ import net.automatalib.incremental.mealy.tree.IncrementalMealyTreeBuilder;
 import net.automatalib.word.Word;
 import net.automatalib.word.WordBuilder;
 import net.maswag.falcaun.signal.IOSignal;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -22,6 +24,10 @@ import java.util.function.Function;
  * The SUL is executed by the {@link NumericMembershipOracle} that created this oracle. This oracle owns only the
  * robustness cache for its cost function, which maps an abstract input word to the robustness values of its prefixes.
  * The cache is filled by the executions requested by this oracle or by the oracles registered before it.
+ * <p>
+ * Unlike the membership queries, the robustness is defined only for the nonempty admissible words
+ * ({@link NumericMembershipOracle#getAdmissibleLanguage()}): the other words are rejected without executing the SUL. If
+ * the system terminates before all the inputs are executed, the robustness is of the executed inputs.
  * <p>
  * If the SUL is executed in parallel ({@link NumericMembershipOracle#isParallel()}), the equivalence oracles can
  * {@link #prefetch} the words they are going to query so that they are executed in parallel. The following queries
@@ -56,37 +62,83 @@ public class RobustnessOracle implements EvaluationCountable {
     }
 
     /**
+     * The robustness value of a query.
+     *
+     * @param robustness    the robustness value of the trace for {@code executedInput}
+     * @param executedInput the abstract input word actually executed. This is a proper prefix of the input word of the
+     *                      query if the system terminated early.
+     */
+    record Evaluation(double robustness, Word<String> executedInput) {
+    }
+
+    /**
      * Answers the query and returns the robustness value of its input word.
+     *
+     * @param query the query to answer
+     * @return the robustness value of the executed inputs of the query
+     * @throws IllegalArgumentException if the input word is empty or not admissible
+     * @see #evaluate(Query)
+     */
+    double processQueryWithCost(Query<String, Word<String>> query) {
+        return evaluate(query).robustness();
+    }
+
+    /**
+     * Answers the query and returns the robustness value together with the executed input word.
      * <p>
      * The SUL is executed if the abstract output or the robustness value is not cached, or if the cached robustness
      * value is infinite. A word executed by {@link #prefetch} and not queried yet is answered from the cache even if
      * its robustness value is infinite, as if it were executed now.
      *
      * @param query the query to answer
-     * @return the robustness value of the input word of the query
+     * @return the robustness value and the input word for which it is defined
+     * @throws IllegalArgumentException if the input word is empty or not admissible. The SUL is not executed.
      */
-    double processQueryWithCost(Query<String, Word<String>> query) {
+    Evaluation evaluate(Query<String, Word<String>> query) {
         final Word<String> input = query.getInput();
-        WordBuilder<String> output = new WordBuilder<>(input.size());
-        WordBuilder<Double> robustness = new WordBuilder<>(input.size());
+        if (!isEvaluable(input)) {
+            throw new IllegalArgumentException("The robustness is defined only for nonempty admissible words: " + input);
+        }
+        final WordBuilder<String> output = new WordBuilder<>(input.size());
 
         final boolean fresh = prefetched.remove(input);
-        final boolean cached = owner.lookup(input, output) && robustnessCache.lookup(input, robustness);
-        if (!cached || (!fresh && robustness.toWord().lastSymbol().isInfinite())) {
+        Evaluation evaluation = lookup(input, output);
+        final boolean execute = evaluation == null || (!fresh && Double.isInfinite(evaluation.robustness()));
+        if (execute) {
             evaluateCount++;
-            output.clear();
-            output.append(owner.execute(input, this));
-            robustness.clear();
-            robustnessCache.lookup(input, robustness);
-            if (robustness.toWord().lastSymbol().isInfinite()) {
-                log.warn("Infinite robustness is detected. {} {}", robustness.toWord().lastSymbol(), input);
-            }
-        } else if (fresh && robustness.toWord().lastSymbol().isInfinite()) {
-            log.warn("Infinite robustness is detected. {} {}", robustness.toWord().lastSymbol(), input);
+            owner.execute(input, this);
+            evaluation = Objects.requireNonNull(lookup(input, output));
+        }
+        if ((execute || fresh) && Double.isInfinite(evaluation.robustness())) {
+            log.warn("Infinite robustness is detected. {} {}", evaluation.robustness(), evaluation.executedInput());
         }
 
         query.answer(output.toWord().suffix(query.getSuffix().length()));
-        return robustness.toWord().lastSymbol();
+        return evaluation;
+    }
+
+    /**
+     * @return {@code true} if and only if the robustness is defined for the word, i.e., it is nonempty and admissible
+     */
+    private boolean isEvaluable(Word<String> input) {
+        return !input.isEmpty() && owner.getAdmissibleLanguage().isAdmissible(input);
+    }
+
+    /**
+     * Looks up the abstract output and the robustness value of a nonempty admissible word.
+     *
+     * @param output the builder to store the abstract output
+     * @return the cached evaluation, or null if the abstract output or the robustness value is not cached
+     */
+    @Nullable
+    private Evaluation lookup(Word<String> input, WordBuilder<String> output) {
+        if (!owner.lookup(input, output)) {
+            return null;
+        }
+        final Word<String> executedInput = input.prefix(NumericMembershipOracle.executedLength(output));
+        final WordBuilder<Double> robustness = new WordBuilder<>(executedInput.size());
+        return robustnessCache.lookup(executedInput, robustness)
+                ? new Evaluation(robustness.toWord().lastSymbol(), executedInput) : null;
     }
 
     /**
@@ -111,13 +163,11 @@ public class RobustnessOracle implements EvaluationCountable {
      * Returns true if and only if {@link #processQueryWithCost} would execute the SUL for the word.
      */
     boolean requiresExecution(Word<String> input) {
-        if (prefetched.contains(input)) {
+        if (prefetched.contains(input) || !isEvaluable(input)) {
             return false;
         }
-        WordBuilder<String> output = new WordBuilder<>(input.size());
-        WordBuilder<Double> robustness = new WordBuilder<>(input.size());
-        return !owner.lookup(input, output) || !robustnessCache.lookup(input, robustness)
-                || robustness.toWord().lastSymbol().isInfinite();
+        final Evaluation evaluation = lookup(input, new WordBuilder<>(input.size()));
+        return evaluation == null || Double.isInfinite(evaluation.robustness());
     }
 
     /**

@@ -81,6 +81,11 @@ public record VerificationResult<I>(List<Counterexample<I>> counterexamples,
      * {@code sutOutput}, by the same model checker. The candidate is <em>confirmed</em> if the observed trace violates
      * the specification. The observed output may differ from the output of the learned Mealy machine even if the
      * candidate is confirmed (see {@link #agreesWithHypothesis()}).
+     * <p>
+     * If some inputs of the candidate cannot be executed, i.e., they are not admissible or the system terminates before
+     * them, the specification is checked only on the executed inputs. A confirmed candidate has only the executed inputs
+     * and their outputs. An unconfirmed candidate has all the inputs, and the outputs of the inputs not executed are
+     * {@link net.maswag.falcaun.abstraction.SignalDiscretizer#UNDEFINED_OUTPUT} in {@code sutOutput}.
      *
      * @param property         the target specification violated by the learned Mealy machine
      * @param abstractInput    the abstract input word

@@ -122,4 +122,31 @@ class IOContinuousSignalTest {
         assertEquals(1, subWord.getOutputSignal().size());
         assertEquals(3.0, subWord.getOutputSignal().asList().get(0).get(0));
     }
+
+    /**
+     * The system terminates at 3.0 during the last step, which ends at 4.0.
+     */
+    @Test
+    void partialLastStep() {
+        Word<List<Double>> input = Word.fromList(List.of(List.of(1.0), List.of(2.0), List.of(3.0)));
+        Word<List<Double>> output = Word.fromList(List.of(List.of(10.0), List.of(12.0), List.of(13.0)));
+        ValueWithTime<List<Double>> values = new ValueWithTime<>(List.of(0.0, 1.0, 2.0, 3.0),
+                List.of(List.of(10.0), List.of(11.0), List.of(12.0), List.of(13.0)));
+        assertThrows(IllegalArgumentException.class, () -> new IOContinuousSignal<>(input, output, values, 2.0));
+
+        IOContinuousSignal<List<Double>> partial = new IOContinuousSignal<>(input, output, values, 2.0, true);
+        List<IOSignalPiece<List<Double>>> pieces = partial.stream().toList();
+        assertEquals(output.asList(), pieces.stream().map(IOSignalPiece::getOutputSignal).toList());
+        assertEquals(List.of(List.of(13.0)), ((ExtendedIOSignalPiece<List<Double>>) pieces.get(2)).getPreviousOutputSignals());
+        assertEquals(List.of(0, 1, 2, 3), partial.prefixes(false).stream().map(IOSignal::size).toList());
+        assertEquals(List.of(0, 1, 2, 3), partial.suffixes(false).stream().map(IOSignal::size).toList());
+        for (IOSignal<List<Double>> last : List.of(partial.suffix(1), partial.subWord(2), partial.subWord(2, 3))) {
+            // Only the genuine observation of the last step
+            assertEquals(List.of(3.0), ((IOContinuousSignal<List<Double>>) last).getContinuousOutputSignal().getTimestamps());
+        }
+        assertFalse(((IOContinuousSignal<List<Double>>) partial.subWord(0, 2)).isPartialLastStep());
+        // At most one step is missing
+        assertThrows(IllegalArgumentException.class, () -> new IOContinuousSignal<>(input, output,
+                new ValueWithTime<>(List.of(0.0, 1.0), List.of(List.of(10.0), List.of(11.0))), 2.0, true));
+    }
 }

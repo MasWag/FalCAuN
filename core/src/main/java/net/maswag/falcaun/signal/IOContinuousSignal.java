@@ -20,6 +20,10 @@ import java.util.stream.Stream;
 public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
     ValueWithTime<I> continuousOutputSignal;
     Double signalStep;
+    /**
+     * Whether the last step may be shorter than {@link #signalStep} because the system terminated during it.
+     */
+    private final boolean partialLastStep;
 
     /**
      * Constructor for the continuous signal.
@@ -33,6 +37,20 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
      * @param signalStep             the time between each element of inputSignal and outputSignal
      */
     public IOContinuousSignal(Word<I> inputSignal, Word<I> outputSignal, ValueWithTime<I> continuousOutputSignal, double signalStep) {
+        this(inputSignal, outputSignal, continuousOutputSignal, signalStep, false);
+    }
+
+    /**
+     * Constructor for the continuous signal whose last step may be executed only partially.
+     *
+     * @param inputSignal            the input signal
+     * @param outputSignal           the output signal
+     * @param continuousOutputSignal the continuous output signal values with time stamps
+     * @param signalStep             the time between each element of inputSignal and outputSignal
+     * @param partialLastStep        whether the last step may be shorter than {@code signalStep} because the system
+     *                               terminated during it. The last step must still have an observation.
+     */
+    public IOContinuousSignal(Word<I> inputSignal, Word<I> outputSignal, ValueWithTime<I> continuousOutputSignal, double signalStep, boolean partialLastStep) {
         super(inputSignal, outputSignal);
         if (inputSignal.size() != outputSignal.size()) {
             throw new IllegalArgumentException("The input and output signals must have the same length");
@@ -40,12 +58,15 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
         if (inputSignal.isEmpty() != continuousOutputSignal.isEmpty()) {
             throw new IllegalArgumentException("The input signal and the continuous output signal must be both empty or non-empty");
         }
-        if (!inputSignal.isEmpty() && inputSignal.size() - 1 != Math.floor(continuousOutputSignal.duration() / signalStep)) {
+        final double steps = Math.floor(continuousOutputSignal.duration() / signalStep);
+        if (!inputSignal.isEmpty() && inputSignal.size() - 1 != steps
+                && !(partialLastStep && inputSignal.size() - 2 == steps)) {
             log.error("Inconsistent duration is detected: inputSignal.size() = " + inputSignal.size() + ", signalStep = " + signalStep + ", continuousOutputSignal.duration() = " + continuousOutputSignal.duration());
             throw new IllegalArgumentException("The duration of the continuous output signal must be consistent with the input signal");
         }
         this.continuousOutputSignal = continuousOutputSignal;
         this.signalStep = signalStep;
+        this.partialLastStep = partialLastStep;
     }
 
     /**
@@ -92,7 +113,7 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
                 result.add(new IOContinuousSignal<>(inputPrefix,
                         Objects.requireNonNull(outputPrefixes.poll()),
                         continuousOutputSignal.range(Double.NEGATIVE_INFINITY, endTime),
-                        signalStep));
+                        signalStep, partialLastStep && inputPrefix.size() == inputSignal.size()));
             }
         }
         return result;
@@ -114,28 +135,40 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
                         signalStep));
             } else {
                 // The first signal is at 0
-                double beginTime = signalStep * (inputSignal.size() - inputSuffix.size());
+                double beginTime = beginTime(inputSignal.size() - inputSuffix.size());
                 result.add(new IOContinuousSignal<>(inputSuffix,
                         Objects.requireNonNull(outputSuffixes.poll()),
                         continuousOutputSignal.range(beginTime, endTime, true, true),
-                        signalStep));
+                        signalStep, partialLastStep));
             }
         }
         return result;
     }
 
+    /**
+     * Returns the time of the output at the given index. If the last step is executed only partially, its output is the
+     * last observation, which may be earlier than the end of the step.
+     */
+    private double beginTime(int index) {
+        double time = signalStep * index;
+        if (partialLastStep && index == inputSignal.size() - 1) {
+            return Math.min(time, continuousOutputSignal.timestamps.get(continuousOutputSignal.size() - 1));
+        }
+        return time;
+    }
+
     @Override
     public IOSignal<I> suffix(int suffixLen) {
-        double beginTime = signalStep * (inputSignal.size() - suffixLen);
+        double beginTime = beginTime(inputSignal.size() - suffixLen);
         return new IOContinuousSignal<>(inputSignal.suffix(suffixLen), outputSignal.suffix(suffixLen),
-                continuousOutputSignal.range(beginTime, Double.POSITIVE_INFINITY, true, true), signalStep);
+                continuousOutputSignal.range(beginTime, Double.POSITIVE_INFINITY, true, true), signalStep, partialLastStep);
     }
 
     @Override
     public IOSignal<I> subWord(int fromIndex) {
-        double beginTime = signalStep * fromIndex;
+        double beginTime = beginTime(fromIndex);
         return new IOContinuousSignal<>(inputSignal.subWord(fromIndex), outputSignal.subWord(fromIndex),
-                continuousOutputSignal.range(beginTime, Double.POSITIVE_INFINITY, true, true), signalStep);
+                continuousOutputSignal.range(beginTime, Double.POSITIVE_INFINITY, true, true), signalStep, partialLastStep);
     }
 
     /**
@@ -143,10 +176,11 @@ public class IOContinuousSignal<I> extends AbstractIOSignal<I> {
      */
     @Override
     public IOSignal<I> subWord(int fromIndex, int toIndex) {
-        double beginTime = signalStep * fromIndex;
+        double beginTime = beginTime(fromIndex);
         double endTime = signalStep * (toIndex - 1);
         return new IOContinuousSignal<>(inputSignal.subWord(fromIndex, toIndex),
                 outputSignal.subWord(fromIndex, toIndex),
-                continuousOutputSignal.range(beginTime, endTime, true, true), signalStep);
+                continuousOutputSignal.range(beginTime, endTime, true, true), signalStep,
+                partialLastStep && toIndex == inputSignal.size());
     }
 }
