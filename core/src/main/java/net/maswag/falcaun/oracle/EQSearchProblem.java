@@ -5,7 +5,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.automatalib.automaton.transducer.MealyMachine;
 import net.automatalib.word.Word;
-import net.automatalib.word.WordBuilder;
+import org.jetbrains.annotations.Nullable;
 import org.uma.jmetal.problem.integerproblem.impl.AbstractIntegerProblem;
 import org.uma.jmetal.solution.integersolution.IntegerSolution;
 import org.uma.jmetal.util.bounds.Bounds;
@@ -16,6 +16,10 @@ import java.util.Objects;
 
 /**
  * <p>EQSearchProblem class.</p>
+ * <p>
+ * The variables of a solution are the genes decoded by {@link AdmissibleWordDecoder}. Thus, every solution represents a
+ * nonempty admissible word, regardless of the crossover and the mutation, provided that there is such a word
+ * ({@link #hasCandidate()}).
  *
  * @author Masaki Waga {@literal <masakiwaga@gmail.com>}
  */
@@ -25,6 +29,9 @@ public class EQSearchProblem extends AbstractIntegerProblem implements Evaluatio
     private final RobustnessOracle memOracle;
     private MealyMachine<?, String, ?, String> hypothesis;
     private final int length;
+    private LengthMode lengthMode = LengthMode.BOUNDED;
+    @Nullable
+    private AdmissibleWordDecoder decoder;
     private DefaultQuery<String, Word<String>> cexQuery;
     private boolean stopped = false;
     @Getter
@@ -54,6 +61,25 @@ public class EQSearchProblem extends AbstractIntegerProblem implements Evaluatio
         this.symbolList = symbolList;
     }
 
+    /**
+     * Sets how the length of the words is interpreted if the admissible language is restricted.
+     */
+    void setLengthMode(LengthMode lengthMode) {
+        this.lengthMode = Objects.requireNonNull(lengthMode);
+    }
+
+    private AdmissibleWordDecoder decoder() {
+        decoder = AdmissibleWordDecoder.of(decoder, memOracle, symbolList, lengthMode);
+        return decoder;
+    }
+
+    /**
+     * @return whether there is a word to be evaluated
+     */
+    boolean hasCandidate() {
+        return decoder().hasCandidate(length);
+    }
+
     /** {@inheritDoc} */
     @Override
     public IntegerSolution evaluate(IntegerSolution integerSolution) {
@@ -73,15 +99,11 @@ public class EQSearchProblem extends AbstractIntegerProblem implements Evaluatio
     }
 
     /**
-     * Returns the input word represented by a solution.
+     * Returns the input word represented by a solution. This is the only way to obtain a word from a solution, so the
+     * prefetched words, the evaluated words, and the words of the counterexamples are the same.
      */
     Word<String> decode(IntegerSolution integerSolution) {
-        WordBuilder<String> word = new WordBuilder<>();
-        for (int i = 0; i < integerSolution.variables().size(); i++) {
-            int value = integerSolution.variables().get(i);
-            word.append(symbolList.get(value));
-        }
-        return word.toWord();
+        return Objects.requireNonNull(decoder().decode(integerSolution.variables(), length), "There is no admissible word");
     }
 
     /**

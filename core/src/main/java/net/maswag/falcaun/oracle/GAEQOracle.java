@@ -32,7 +32,7 @@ import java.util.Random;
  * <p>We use uniform crossover and random mutation.</p>
  */
 public class GAEQOracle implements EquivalenceOracle.MealyEquivalenceOracle<String, String>,
-        EvaluationCountable.MealyEquivalenceOracle<String, String> {
+        RobustnessGuidedEQOracle {
     private final Algorithm<IntegerSolution> algorithm;
     private final EQSearchProblem problem;
     private static final org.slf4j.Logger LOGGER = LoggerFactory.getLogger(GAEQOracle.class);
@@ -110,6 +110,12 @@ public class GAEQOracle implements EquivalenceOracle.MealyEquivalenceOracle<Stri
         };
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public void setLengthMode(LengthMode lengthMode) {
+        problem.setLengthMode(lengthMode);
+    }
+
     /**
      * @return whether the property is disproved.
      */
@@ -132,6 +138,10 @@ public class GAEQOracle implements EquivalenceOracle.MealyEquivalenceOracle<Stri
         }
         problem.setHypothesis(hypothesis);
         problem.setSymbolList(new ArrayList<>(symbolList));
+        if (!problem.hasCandidate()) {
+            LOGGER.warn("There is no nonempty admissible word of the given length; no counterexample can be found!");
+            return null;
+        }
         JMetalRandom.getInstance().setSeed(random.nextLong());
         algorithm.run();
         if (problem.isStopped()) {
