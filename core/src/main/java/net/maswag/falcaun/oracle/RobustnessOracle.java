@@ -43,6 +43,10 @@ public class RobustnessOracle implements EvaluationCountable {
     private final Function<IOSignal<List<Double>>, Double> costFunc;
     private final IncrementalMealyTreeBuilder<String, Double> robustnessCache;
     /**
+     * The recorder of the scores returned by {@link #evaluate}. It can be shared with other oracles.
+     */
+    private final BestObservationRecorder recorder;
+    /**
      * The words executed by {@link #prefetch} and not queried yet by {@link #processQueryWithCost}.
      */
     private final Set<Word<String>> prefetched = new HashSet<>();
@@ -56,9 +60,15 @@ public class RobustnessOracle implements EvaluationCountable {
     private int evaluateCount = 0;
 
     RobustnessOracle(NumericMembershipOracle owner, Function<IOSignal<List<Double>>, Double> costFunc, Alphabet<String> abstractAlphabet) {
+        this(owner, costFunc, abstractAlphabet, new BestObservationRecorder());
+    }
+
+    RobustnessOracle(NumericMembershipOracle owner, Function<IOSignal<List<Double>>, Double> costFunc, Alphabet<String> abstractAlphabet,
+                     BestObservationRecorder recorder) {
         this.owner = owner;
         this.costFunc = costFunc;
         this.robustnessCache = new IncrementalMealyTreeBuilder<>(abstractAlphabet);
+        this.recorder = Objects.requireNonNull(recorder);
     }
 
     /**
@@ -89,6 +99,9 @@ public class RobustnessOracle implements EvaluationCountable {
      * The SUL is executed if the abstract output or the robustness value is not cached, or if the cached robustness
      * value is infinite. A word executed by {@link #prefetch} and not queried yet is answered from the cache even if
      * its robustness value is infinite, as if it were executed now.
+     * <p>
+     * The returned score is recorded for {@link #getBestObservation()} exactly once, also if it is cached. A failed query
+     * is not recorded.
      *
      * @param query the query to answer
      * @return the robustness value and the input word for which it is defined
@@ -114,7 +127,15 @@ public class RobustnessOracle implements EvaluationCountable {
         }
 
         query.answer(output.toWord().suffix(query.getSuffix().length()));
+        recorder.record(evaluation.robustness(), evaluation.executedInput(), input);
         return evaluation;
+    }
+
+    /**
+     * @return the lowest score returned by this oracle or by the oracles sharing its recorder
+     */
+    BestObservation getBestObservation() {
+        return recorder.getBest();
     }
 
     /**

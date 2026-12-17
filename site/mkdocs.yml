@@ -15,6 +15,7 @@ nav:
   - STL: stl.md
   - Admissible inputs: admissible-inputs.md
   - Parallel execution: parallel.md
+  - Best observed inputs: best-observed-inputs.md
   - FAQ: faq.md
   - CLI interface (deprecated): cli.md
 

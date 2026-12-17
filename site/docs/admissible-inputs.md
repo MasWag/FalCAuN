@@ -54,7 +54,7 @@ An admissible input may terminate the system during its execution, for example, 
 - `canTerminateEarly()` returns `true`.
 - `isTerminated()` returns whether the system has terminated in the current session. It is called after each `step`.
 
-The output of the terminating input is kept, and the following inputs are not executed. Their abstract outputs are ⊥, and the robustness is of the executed inputs. An error of the simulator is not a termination. It must be reported by an exception.
+The output of the terminating input is kept, and the following inputs are not executed. Their abstract outputs are ⊥, and the robustness is of the executed inputs. The [best observed inputs](best-observed-inputs.md) also have only the executed inputs. An error of the simulator is not a termination. It must be reported by an exception.
 
 A SUL overriding `execute` for batch execution can override `executePrefix`, which returns the trace of the executed inputs and whether the system terminated. `execute` itself does not check the termination. A `ContinuousNumericSUL` that can terminate early must override `executePrefix` to keep the timestamps of the observations.
 

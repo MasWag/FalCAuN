@@ -422,6 +422,16 @@ public class AdaptiveSTLList<I> extends AbstractAdaptiveSTLUpdater<I> {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Structurally equal formulas are returned only once, as in {@link #getSTLProperties()}.
+     */
+    @Override
+    public List<TemporalLogic<I>> getInitialSTLProperties() {
+        return this.initialSTLs.stream().distinct().toList();
+    }
+
     @Override
     public boolean allDisproved() {
         return this.falsifiedSTLProperties.containsAll(this.initialSTLs);
