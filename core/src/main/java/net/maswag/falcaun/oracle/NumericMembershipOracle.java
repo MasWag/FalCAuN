@@ -377,7 +377,19 @@ public class NumericMembershipOracle implements MembershipOracle.MealyMembership
      * @return the oracle computing the robustness values for {@code costFunc}
      */
     public RobustnessOracle registerCostFunction(Function<IOSignal<List<Double>>, Double> costFunc) {
-        RobustnessOracle oracle = new RobustnessOracle(this, costFunc, discretizer.constructAbstractAlphabet());
+        return registerCostFunction(costFunc, new BestObservationRecorder());
+    }
+
+    /**
+     * Registers a cost function as {@link #registerCostFunction(Function)} and records the scores returned by the
+     * returned oracle in the given recorder.
+     *
+     * @param costFunc the cost function, typically an STL formula
+     * @param recorder the recorder of the scores. The oracles for the same objective can share a recorder.
+     * @return the oracle computing the robustness values for {@code costFunc}
+     */
+    public RobustnessOracle registerCostFunction(Function<IOSignal<List<Double>>, Double> costFunc, BestObservationRecorder recorder) {
+        RobustnessOracle oracle = new RobustnessOracle(this, costFunc, discretizer.constructAbstractAlphabet(), recorder);
         robustnessOracles.add(oracle);
         return oracle;
     }

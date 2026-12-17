@@ -42,6 +42,7 @@ public class NumericSULVerifier implements AutoCloseable {
     private final SignalDiscretizer signalDiscretizer;
     private final BlackBoxVerifier<List<Double>> verifier;
     private final NumericMembershipOracle memOracle;
+    private final ObservationRegistry observations;
     private final EvaluationCountable.Sum evaluationCountables = new EvaluationCountable.Sum();
     private final double signalStep;
 
@@ -76,6 +77,7 @@ public class NumericSULVerifier implements AutoCloseable {
         this.sul = sul;
         this.signalStep = signalStep;
         this.signalDiscretizer = signalDiscretizer;
+        this.observations = new ObservationRegistry(properties);
         Alphabet<List<Double>> concreteInputAlphabet = signalDiscretizer.constructConcreteAlphabet();
         Alphabet<String> abstractInputAlphabet = signalDiscretizer.constructAbstractAlphabet();
 
@@ -101,7 +103,8 @@ public class NumericSULVerifier implements AutoCloseable {
 
     /**
      * Add an equivalence oracle guided by the robustness of the given cost function.
-     * The SUL executions and their caches are shared with the membership oracle.
+     * The SUL executions and their caches are shared with the membership oracle. The scores are reported by
+     * {@link #getBestObservedInputs()}.
      *
      * @throws UnsupportedOperationException if the admissible language is restricted. These oracles generate input words
      *                                       without considering the admissibility, but the robustness is not defined for
@@ -113,7 +116,7 @@ public class NumericSULVerifier implements AutoCloseable {
         if (isRestricted()) {
             throw new UnsupportedOperationException("The equivalence oracles guided by the robustness do not support a restricted admissible language yet");
         }
-        RobustnessOracle oracle = this.memOracle.registerCostFunction(costFunc);
+        RobustnessOracle oracle = this.memOracle.registerCostFunction(costFunc, observations.recorderFor(costFunc));
         EvaluationCountable.MealyEquivalenceOracle<String, String> eqOracle = constructor.apply(oracle);
         evaluationCountables.add(eqOracle);
         this.verifier.addEqOracle(eqOracle);
@@ -339,11 +342,14 @@ public class NumericSULVerifier implements AutoCloseable {
 
     /**
      * Run black-box checking.
+     * <p>
+     * The observations reported by {@link #getBestObservedInputs()} are reset at the beginning.
      *
      * @return the result of black-box checking including the statistics of the SUL executions
      * @see BlackBoxVerifier#run()
      */
     public VerificationResult<List<Double>> run() {
+        observations.reset();
         VerificationResult<List<Double>> result = verifier.run();
         return result.withStatistics(new VerificationResult.Statistics(
                 result.statistics().learningRounds(),
@@ -351,6 +357,21 @@ public class NumericSULVerifier implements AutoCloseable {
                 OptionalInt.of(getSutExecutionCount()),
                 OptionalInt.of(getEqEvaluationCount()),
                 OptionalDouble.of(getSimulationTimeSecond())));
+    }
+
+    /**
+     * Returns the lowest robustness observed by the equivalence oracles guided by the robustness in the latest
+     * {@link #run()}, with the executed input word, for each original property.
+     * <p>
+     * This is available also for the unresolved properties, and after a timeout, an interruption, or a failure of
+     * {@link #run()}. An observation is not a confirmed counterexample even if the robustness is negative, and it is the
+     * minimum only among the scores received by these oracles. See {@link net.maswag.falcaun.oracle.BestObservation} for
+     * the counted scores. The properties are not scored by the other equivalence oracles, e.g., the corner-case one.
+     *
+     * @return an immutable snapshot, which is not changed by the following runs
+     */
+    public BestObservedInputs getBestObservedInputs() {
+        return observations.snapshot();
     }
 
     /**

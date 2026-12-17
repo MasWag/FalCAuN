@@ -36,6 +36,19 @@ public interface AdaptiveSTLUpdater<I> extends InclusionOracle.MealyInclusionOra
     List<TemporalLogic<I>> getSTLProperties();
 
     /**
+     * Returns the original Signal Temporal Logic (STL) formulas to be verified, without the formulas added by this
+     * updater, e.g., by strengthening.
+     * <p>
+     * The default implementation returns {@link #getSTLProperties()}. An updater adding other formulas to
+     * {@link #getSTLProperties()} must override this method.
+     *
+     * @return A list of the original STL properties
+     */
+    default List<TemporalLogic<I>> getInitialSTLProperties() {
+        return getSTLProperties();
+    }
+
+    /**
      * Returns the current list of Linear Temporal Logic (LTL) formulas in their string representations in <a href="https://ltsmin.utwente.nl/assets/man/ltsmin-ltl.html">LTSMin's syntax</a>.
      *
      * @return A list of LTL properties as strings
