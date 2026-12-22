@@ -2,6 +2,7 @@ package net.maswag.falcaun.abstraction;
 
 import java.util.*;
 
+import com.google.common.primitives.Doubles;
 import net.automatalib.alphabet.Alphabet;
 import net.automatalib.alphabet.impl.GrowingMapAlphabet;
 import net.maswag.falcaun.temporal.STLAbstractAtomic.Operation;
@@ -21,17 +22,27 @@ public final class ScalarInputMapper implements InputMapper {
         this('a', values);
     }
 
+    /** Assigns consecutive characters starting at 'a' in list order. */
+    public ScalarInputMapper(List<Double> values) {
+        this('a', values);
+    }
+
     /** Assigns consecutive characters starting at firstCharacter to one or more values. */
     public ScalarInputMapper(char firstCharacter, double... values) {
+        this(firstCharacter, Doubles.asList(values));
+    }
+
+    /** Assigns consecutive characters starting at firstCharacter in list order. */
+    public ScalarInputMapper(char firstCharacter, List<Double> values) {
         this(assignCharacters(firstCharacter, values));
     }
 
-    private static Map<Character, Double> assignCharacters(char first, double[] values) {
-        if (values.length > Character.MAX_VALUE - first + 1) {
+    private static Map<Character, Double> assignCharacters(char first, List<Double> values) {
+        if (values.size() > Character.MAX_VALUE - first + 1) {
             throw new IllegalArgumentException("Too many values for consecutive characters");
         }
         Map<Character, Double> result = new LinkedHashMap<>();
-        for (double value : values) {
+        for (Double value : values) {
             result.put(first++, value);
         }
         return result;

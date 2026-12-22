@@ -30,6 +30,20 @@ class InputMapperTest {
     }
 
     @Test
+    void scalarFromList() {
+        List<Double> values = new ArrayList<>(List.of(3.0, -1.0));
+        InputMapper mapper = new ScalarInputMapper(values);
+        InputMapper custom = new ScalarInputMapper('x', values);
+        values.clear();
+
+        assertEquals(List.of(3.0), mapper.mapInput("a"));
+        assertEquals(List.of(-1.0), mapper.mapInput("b"));
+        assertEquals(List.of(3.0), custom.mapInput("x"));
+        assertEquals(List.of(-1.0), custom.mapInput("y"));
+        assertThrows(IllegalArgumentException.class, () -> new ScalarInputMapper(List.of()));
+    }
+
+    @Test
     void customCharacters() {
         Map<Character, Double> values = new HashMap<>(Map.of('X', 5.0, 'z', 2.0));
         InputMapper mapper = new ScalarInputMapper(values);

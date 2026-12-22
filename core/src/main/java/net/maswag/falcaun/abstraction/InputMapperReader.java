@@ -10,8 +10,7 @@ public final class InputMapperReader extends AbstractMapperReader {
     /** Reads a product of scalars, skipping inf placeholders without assigning them letters. */
     public static InputMapper parse(String filename) throws IOException {
         return new ProductInputMapper(rawParse(filename).stream()
-                .map(row -> new ScalarInputMapper(row.stream().filter(Objects::nonNull)
-                        .mapToDouble(Double::doubleValue).toArray()))
+                .map(row -> new ScalarInputMapper(row.stream().filter(Objects::nonNull).toList()))
                 .toList());
     }
 }

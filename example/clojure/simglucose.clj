@@ -92,4 +92,4 @@
   ([]
    (make-default-input-mapper [0.0 50.0]))
   ([meal-sizes]
-   (ScalarInputMapper. (double-array meal-sizes))))
+   (ScalarInputMapper. meal-sizes)))

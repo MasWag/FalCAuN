@@ -44,10 +44,8 @@
 
 ;; Define the input and output mappers
 (def input-mapper
-  (let [throttle-values [0.0 50.0 100.0]
-        brake-values    [0.0 325.0]]
-    (ProductInputMapper. [(ScalarInputMapper. (double-array throttle-values))
-                          (ScalarInputMapper. (double-array brake-values))])))
+  (ProductInputMapper. [(ScalarInputMapper. [0.0 50.0 100.0])
+                        (ScalarInputMapper. [0.0 325.0])]))
 
 ;; Output mapping: ignore velocity/acceleration for discretization, keep gear, and add pseudo-signals
 (def output-mapper-reader
