@@ -358,6 +358,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#categorical-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Categorical inputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#references" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -614,6 +625,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#categorical-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Categorical inputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#references" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -845,6 +867,20 @@ The highlighted path corresponds to the <code>abstract input</code> and <code>ab
 <p>Finally, don't forget to terminate the MATLAB engine.
 <div class="language-kotlin highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">sul</span><span class="p">.</span><span class="na">close</span><span class="p">()</span>
 </span></code></pre></div></p>
+<h2 id="categorical-inputs">Categorical inputs</h2>
+<p>For commands such as stop, start, and reset, use <code>OneHotInputMapper</code> to give each
+command its own coordinate. The scale sets the distance between any two distinct
+commands under the infinity norm.</p>
+<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kd">val</span><span class="w"> </span><span class="nv">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OneHotInputMapper</span><span class="p">(</span><span class="m">3</span><span class="p">,</span><span class="w"> </span><span class="m">100.0</span><span class="p">)</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="kd">val</span><span class="w"> </span><span class="nv">mixed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ProductInputMapper</span><span class="p">(</span><span class="n">listOf</span><span class="p">(</span><span class="n">command</span><span class="p">,</span><span class="w"> </span><span class="n">ScalarInputMapper</span><span class="p">(</span><span class="o">-</span><span class="m">1.0</span><span class="p">,</span><span class="w"> </span><span class="m">1.0</span><span class="p">)))</span>
+</span></code></pre></div>
+<p>The second command, <code>command.mapInput("b")</code>, gives <code>[0.0, 100.0, 0.0]</code>.
+Adding a numerical signal gives six letters and four coordinates.
+For example, <code>mixed.mapInput("bb")</code> gives <code>[0.0, 100.0, 0.0, 1.0]</code>.
+The STL predicate <code>input(1) == 100.0</code> selects both <code>ba</code> and <code>bb</code>.</p>
+<p>Up to 26 commands use letters starting at <code>a</code>. Larger alphabets use fixed-width
+command names. For example, 31 commands use <code>cmd00</code> through <code>cmd30</code>. Each name
+still selects one coordinate.</p>
 <h2 id="references">References</h2>
 <!-- - [Shijubo+, RV'21] Efficient Black-Box Checking via Model Checking with Strengthened Specifications. Junya Shijubo, Masaki Waga, and Kohei Suenaga -->
 <ul>
