@@ -41,6 +41,21 @@ class InputMapperTest {
     }
 
     @Test
+    void scalarAlphabetOrderIsIndependentOfInsertionOrder() {
+        LinkedHashMap<Character, Double> values = new LinkedHashMap<>();
+        values.put('p', 2.0);
+        values.put('g', 3.0);
+        values.put('m', 1.0);
+
+        for (Map<Character, Double> mapping : List.of(values, values.reversed())) {
+            InputMapper mapper = new ScalarInputMapper(mapping);
+            assertIterableEquals(List.of("g", "m", "p"), mapper.constructAbstractAlphabet());
+            assertIterableEquals(List.of(List.of(3.0), List.of(1.0), List.of(2.0)),
+                    mapper.constructConcreteAlphabet());
+        }
+    }
+
+    @Test
     void product() {
         List<InputMapper> children = new ArrayList<>(List.of(first, second));
         InputMapper product = new ProductInputMapper(children);

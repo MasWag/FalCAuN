@@ -6,7 +6,11 @@ import net.automatalib.alphabet.Alphabet;
 import net.automatalib.alphabet.impl.GrowingMapAlphabet;
 import net.maswag.falcaun.temporal.STLAbstractAtomic.Operation;
 
-/** Maps individual characters to values of one numerical input signal. */
+/**
+ * Maps individual characters to values of one numerical input signal.
+ * The abstract alphabet is ordered by ascending character, independent of the
+ * source map's iteration order, so seeded searches see stable letter indices.
+ */
 public final class ScalarInputMapper implements InputMapper {
     private final Map<String, List<Double>> mappings = new LinkedHashMap<>();
     private final List<String> sortedLetters;
@@ -38,7 +42,7 @@ public final class ScalarInputMapper implements InputMapper {
         if (values.isEmpty()) {
             throw new IllegalArgumentException("A scalar input alphabet cannot be empty");
         }
-        values.forEach((letter, value) -> mappings.put(letter.toString(), List.of(value)));
+        new TreeMap<>(values).forEach((letter, value) -> mappings.put(letter.toString(), List.of(value)));
         sortedLetters = mappings.keySet().stream()
                 .sorted(Comparator.comparing(letter -> mappings.get(letter).get(0))).toList();
         sortedValues = sortedLetters.stream().map(letter -> mappings.get(letter).get(0)).toList();
