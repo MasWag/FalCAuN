@@ -1,5 +1,6 @@
 package net.maswag.falcaun.example;
 
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.automatalib.word.Word;
 import net.maswag.falcaun.temporal.AdaptiveSTLList;
 import net.maswag.falcaun.oracle.GASelectionKind;
@@ -29,7 +30,7 @@ class BouncingBallGAEQOracleTest {
 
     @Test
     void falsifyWithGA() throws Exception {
-        InputMapper inputMapper = InputMapper.make(Collections.singletonList(Arrays.asList(0.0, 2.5)));
+        InputMapper inputMapper = new ScalarInputMapper(0.0, 2.5);
         OutputMapper outputMapper = new OutputMapper(Arrays.asList(Arrays.asList(THRESHOLD, null), Collections.singletonList(null)));
         // The ball goes above the threshold only if the wind is applied at the right timings.
         // Neither the constant nor no wind violates this property.

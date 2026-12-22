@@ -45,9 +45,10 @@ import net.maswag.falcaun.{initScript, paramNames, signalStep, simulinkSimulatio
 // (Optional) logging tweaks removed to avoid extra dependencies
 
 // Define the input and output mappers
-val throttleValues = List[java.lang.Double](0.0, 100.0).asJava
-val brakeValues = List[java.lang.Double](0.0, 325.0).asJava
-val inputMapper = InputMapperReader.make(List(throttleValues, brakeValues).asJava)
+val inputMapper = new ProductInputMapper(java.util.List.of[InputMapper](
+  new ScalarInputMapper(0.0, 100.0),
+  new ScalarInputMapper(0.0, 325.0)
+))
 val velocityValues = List[java.lang.Double](20.0, 40.0, 60.0, 80.0, 100.0, 120.0, null).asJava
 
 val accelerationValues = List[java.lang.Double](null).asJava

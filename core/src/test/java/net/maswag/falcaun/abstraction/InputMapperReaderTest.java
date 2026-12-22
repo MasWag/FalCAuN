@@ -1,27 +1,33 @@
 package net.maswag.falcaun.abstraction;
 
-import org.junit.jupiter.api.Test;
-
 import java.io.IOException;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 class InputMapperReaderTest {
-
     @Test
     void parse() throws IOException {
-        String path = "../example/shell/AT.imap.tsv";
-        List<Map<Character, Double>> result = InputMapperReader.parse(path);
-        Map<Character, Double> mapper1 = new HashMap<>();
-        mapper1.put('a', 0.0);
-        mapper1.put('b', 100.0);
+        InputMapper mapper = InputMapperReader.parse("../example/shell/AT.imap.tsv");
+        assertEquals(2, mapper.getDimension());
+        assertEquals(List.of(0.0, 0.0), mapper.mapInput("aa"));
+        assertEquals(List.of(100.0, 325.0), mapper.mapInput("bb"));
+        assertEquals(4, mapper.constructAbstractAlphabet().size());
+    }
 
-        Map<Character, Double> mapper2 = new HashMap<>();
-        mapper2.put('a', 0.0);
-        mapper2.put('b', 325.0);
-
-        List<Map<Character, Double>> expected = new ArrayList<>(Arrays.asList(mapper1, mapper2));
-        assertEquals(expected, result);
+    @Test
+    void placeholdersAndEmptyFiles(@TempDir Path directory) throws IOException {
+        Path file = directory.resolve("input.tsv");
+        Files.writeString(file, "2.5\tinf  -1.0\n");
+        assertEquals(List.of(-1.0), InputMapperReader.parse(file.toString()).mapInput("b"));
+        Files.writeString(file, "");
+        assertTrue(InputMapperReader.parse(file.toString()).constructAbstractAlphabet().isEmpty());
+        Files.writeString(file, "inf\n");
+        assertThrows(IllegalArgumentException.class, () -> InputMapperReader.parse(file.toString()));
     }
 }

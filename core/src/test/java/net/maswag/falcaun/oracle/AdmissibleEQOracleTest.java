@@ -7,6 +7,8 @@ import net.automatalib.alphabet.Alphabet;
 import net.automatalib.alphabet.impl.Alphabets;
 import net.automatalib.automaton.transducer.impl.CompactMealy;
 import net.automatalib.word.Word;
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.maswag.falcaun.PartialMealySUL;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
 import net.maswag.falcaun.signal.SimpleSignalMapper;
@@ -44,8 +46,7 @@ class AdmissibleEQOracleTest {
     private static final int LENGTH = 5;
     private static final int TESTS = 120;
     private static final Alphabet<String> ALPHABET = Alphabets.fromArray("a", "b", "c");
-    private static final List<Map<Character, Double>> INPUT_MAPPER =
-            Collections.singletonList(Map.of('a', 0.0, 'b', 1.0, 'c', 2.0));
+    private static final InputMapper INPUT_MAPPER = new ScalarInputMapper(0.0, 1.0, 2.0);
     private static final List<Map<Character, Double>> OUTPUT_MAPPER =
             Collections.singletonList(Map.of('a', 1.5, 'b', 3.5));
     private static final List<Character> LARGEST = Collections.singletonList('c');
@@ -316,7 +317,7 @@ class AdmissibleEQOracleTest {
         Alphabet<String> alphabet = Alphabets.fromArray("a", "b", "x", "y");
         CompactMealy<String, Double> mealy = AdmissibleWordDecoderTest.tree(alphabet, "ax", "by");
         Map<Character, Double> inputs = Map.of('a', 0.0, 'b', 1.0, 'x', 2.0, 'y', 3.0);
-        NumericSULMapper mapper = new NumericSULMapper(List.of(inputs), List.of('y'), OUTPUT_MAPPER, new SimpleSignalMapper());
+        NumericSULMapper mapper = new NumericSULMapper(new ScalarInputMapper(inputs), List.of('y'), OUTPUT_MAPPER, new SimpleSignalMapper());
         PartialMealySUL sul = new PartialMealySUL(mealy, Map.of(), Set.of());
         try (NumericMembershipOracle memOracle = new NumericMembershipOracle(sul, mapper, language(sul))) {
             HillClimbingEQOracle oracle = hillClimbing(memOracle, alphabet, 2, mode, new Random(0));

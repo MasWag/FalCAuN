@@ -1,5 +1,8 @@
 package net.maswag.falcaun.simulink;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ProductInputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import lombok.Getter;
 import net.maswag.falcaun.temporal.AdaptiveSTLUpdater;
 import net.maswag.falcaun.signal.IOSignalPiece;
@@ -30,7 +33,7 @@ public class AutotransExample {
     private final List<List<Double>> concreteOutputs = new ArrayList<>();
     private double signalStep;
     @Getter
-    private List<Map<Character, Double>> inputMapper;
+    private InputMapper inputMapper;
     private List<Map<Character, Double>> outputMapper;
     @Getter
     private List<Character> largest;
@@ -65,7 +68,8 @@ public class AutotransExample {
             //brakeMapper.put('g', 300.0);
             brakeMapper.put('h', 325.0);
 
-            inputMapper = new ArrayList<>(Arrays.asList(throttleMapper, brakeMapper));
+            inputMapper = new ProductInputMapper(List.of(
+                    new ScalarInputMapper(throttleMapper), new ScalarInputMapper(brakeMapper)));
         }
         {
             //{120, 160, 170, 200}.
@@ -115,7 +119,7 @@ public class AutotransExample {
         }
     }
 
-    void setInputMapper(List<Map<Character, Double>> inputMapper) {
+    void setInputMapper(InputMapper inputMapper) {
         this.inputMapper = inputMapper;
         mapper = new NumericSULMapper(inputMapper, largest, outputMapper, new SimpleSignalMapper(sigMap));
     }

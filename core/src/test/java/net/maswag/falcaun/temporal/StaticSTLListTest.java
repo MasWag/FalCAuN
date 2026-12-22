@@ -1,5 +1,8 @@
 package net.maswag.falcaun.temporal;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ProductInputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -18,7 +21,7 @@ class StaticSTLListTest {
 
     @Nested
     class AutoTransTest {
-        List<Map<Character, Double>> inputMapper;
+        InputMapper inputMapper;
         List<Map<Character, Double>> outputMapper;
         List<Character> largest;
 
@@ -26,13 +29,8 @@ class StaticSTLListTest {
         void setUp() {
             // Construct the mapper
             {
-                Map<Character, Double> mapper1 = new HashMap<>();
-                mapper1.put('a', 00.0);
-                mapper1.put('b', 100.0);
-                Map<Character, Double> mapper2 = new HashMap<>();
-                mapper2.put('a', 0.0);
-                mapper2.put('b', 325.0);
-                inputMapper = new ArrayList<>(Arrays.asList(mapper1, mapper2));
+                inputMapper = new ProductInputMapper(List.of(
+                        new ScalarInputMapper(0.0, 100.0), new ScalarInputMapper(0.0, 325.0)));
             }
             {
                 Map<Character, Double> mapper1 = new HashMap<>();

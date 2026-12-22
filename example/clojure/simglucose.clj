@@ -16,7 +16,7 @@
 
 (import '(java.util Random))
 (import '(net.maswag.falcaun.abstraction
-          InputMapperReader))
+          ScalarInputMapper))
 (import '(net.maswag.falcaun.python
           PythonNumericSUL))
 
@@ -88,8 +88,8 @@
    
    - meal-sizes: Vector of possible meal sizes. Default is [0.0 50.0].
    
-   Returns an InputMapperReader instance."
+   Returns an InputMapper instance."
   ([]
    (make-default-input-mapper [0.0 50.0]))
   ([meal-sizes]
-   (InputMapperReader/make [meal-sizes])))
+   (ScalarInputMapper. (double-array meal-sizes))))

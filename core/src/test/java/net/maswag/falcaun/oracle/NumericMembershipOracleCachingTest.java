@@ -2,6 +2,8 @@ package net.maswag.falcaun.oracle;
 
 import de.learnlib.query.DefaultQuery;
 import net.automatalib.word.Word;
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.maswag.falcaun.CountingContinuousNumericSUL;
 import net.maswag.falcaun.CountingNumericSUL;
 import net.maswag.falcaun.NumericSUL;
@@ -34,8 +36,7 @@ class NumericMembershipOracleCachingTest {
      * Abstract input "a", "b", and "c" are mapped to 0.0, 1.0, and 2.5, respectively.
      * We avoid the values on the thresholds of the output mappers so that the tests do not depend on the comparison semantics.
      */
-    private static final List<Map<Character, Double>> INPUT_MAPPER =
-            Collections.singletonList(Map.of('a', 0.0, 'b', 1.0, 'c', 2.5));
+    private static final InputMapper INPUT_MAPPER = new ScalarInputMapper(0.0, 1.0, 2.5);
 
     private static Word<String> word(String... symbols) {
         return Word.fromSymbols(symbols);

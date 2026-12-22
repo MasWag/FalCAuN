@@ -62,7 +62,7 @@ public class STLOutputAtomic extends STLAbstractAtomic {
      */
     @Override
     public Set<String> getAllAPs() {
-        return super.getAllAPs(abstractOutputs.size());
+        return getAllAPs(abstractOutputs.size());
     }
 
     /**
@@ -74,11 +74,7 @@ public class STLOutputAtomic extends STLAbstractAtomic {
         constructAtomicStrings(abstractOutputs.size());
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected Set<Character> constructSmallerOrEqualAPs(int index, double threshold) {
+    private Set<Character> constructSmallerOrEqualAPs(int index, double threshold) {
         //Each element of concreteValues must be sorted in ascending order.
         var concreteValues = concreteOutputs;
         var abstractValues = abstractOutputs;
@@ -89,11 +85,7 @@ public class STLOutputAtomic extends STLAbstractAtomic {
         return resultAPs;
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected Set<Character> constructLargerAPs(int index, double threshold) {
+    private Set<Character> constructLargerAPs(int index, double threshold) {
         var concreteValues = concreteOutputs;
         var abstractValues = abstractOutputs;
 
@@ -106,11 +98,7 @@ public class STLOutputAtomic extends STLAbstractAtomic {
         return resultAPs;
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected Set<Character> constructEqAPs(int index, double threshold) {
+    private Set<Character> constructEqAPs(int index, double threshold) {
         var concreteValues = concreteOutputs;
         var abstractValues = abstractOutputs;
 
@@ -135,8 +123,7 @@ public class STLOutputAtomic extends STLAbstractAtomic {
      * 
      * @param index The index of the signal
      */
-    @Override
-    protected Set<Character> constructAllAPs(int index) {
+    private Set<Character> constructAllAPs(int index) {
         var abstractValues = abstractOutputs;
 
         Set<Character> resultAPs = new HashSet<>(abstractValues.get(index));
@@ -213,5 +200,48 @@ public class STLOutputAtomic extends STLAbstractAtomic {
     @Override
     public List<TemporalLogic<List<Double>>> getAllConjunctions(){
         return new ArrayList<>();
+    }
+
+    private Set<String> getAllAPs(int signalSize) {
+        if (this.allAPs == null) {
+            List<Set<Character>> APList = new ArrayList<>(signalSize);
+            for (int i = 0; i < signalSize; i++) {
+                APList.add(constructAllAPs(i));
+            }
+
+            this.allAPs = cartesianProductCharacters(APList);
+        }
+        return allAPs;
+    }
+
+    private void constructAtomicStrings(int signalSize) {
+        if (this.satisfyingAtomicPropositions != null) {
+            return;
+        }
+
+        List<Set<Character>> APList = new ArrayList<>(signalSize);
+        for (int i = 0; i < signalSize; i++) {
+            if (i == sigIndex) {
+                switch (op) {
+                    case LE:
+                        APList.add(constructSmallerOrEqualAPs(i, comparator));
+                        break;
+                    case EQ:
+                        APList.add(constructEqAPs(i, comparator));
+                        break;
+                    case GT:
+                        APList.add(constructLargerAPs(i, comparator));
+                        break;
+                    case NE:
+                        Set<Character> newAPs = constructAllAPs(i);
+                        newAPs.removeAll(constructEqAPs(i, comparator));
+                        APList.add(newAPs);
+                }
+            } else {
+                APList.add(constructAllAPs(i));
+            }
+        }
+
+        this.satisfyingAtomicPropositions = cartesianProductCharacters(APList);
     }
 }

@@ -1,5 +1,6 @@
 package net.maswag.falcaun.simulink;
 
+import net.maswag.falcaun.abstraction.InputMapper;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import lombok.extern.slf4j.Slf4j;
@@ -121,7 +122,7 @@ public class FalCAuN {
         }
 
         // Parse Simulink mapper
-        List<Map<Character, Double>> inputMapper = InputMapperReader.parse(argParser.getInputMapperFile());
+        InputMapper inputMapper = InputMapperReader.parse(argParser.getInputMapperFile());
         OutputMapperReader outputMapperReader = new OutputMapperReader(argParser.getOutputMapperFile());
         outputMapperReader.parse();
         List<Character> largest = outputMapperReader.getLargest();

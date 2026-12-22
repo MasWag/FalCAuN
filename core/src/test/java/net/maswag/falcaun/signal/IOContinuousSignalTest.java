@@ -2,6 +2,7 @@ package net.maswag.falcaun.signal;
 
 import net.automatalib.word.Word;
 import net.automatalib.word.WordBuilder;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.maswag.falcaun.temporal.STLFactory;
 import net.maswag.falcaun.temporal.TemporalLogic;
 import org.junit.jupiter.api.BeforeEach;
@@ -249,7 +250,7 @@ class IOContinuousSignalTest {
     @Test
     void stlOnPartialSignal() {
         List<Map<Character, Double>> mapper = List.of(Map.of('a', 3.0));
-        TemporalLogic.STLCost property = new STLFactory().parse("X (X (X (output(0) <= 3.0)))", mapper, mapper, List.of('b'));
+        TemporalLogic.STLCost property = new STLFactory().parse("X (X (X (output(0) <= 3.0)))", new ScalarInputMapper(3.0), mapper, List.of('b'));
         assertEquals(0.5, property.apply(signalAt(4, 1.0, 0.0, 1.0, 2.0, 2.5)), 1e-9);
     }
 }

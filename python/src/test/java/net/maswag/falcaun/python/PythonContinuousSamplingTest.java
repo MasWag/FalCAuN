@@ -1,6 +1,7 @@
 package net.maswag.falcaun.python;
 
 import net.automatalib.word.Word;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.maswag.falcaun.PrefixExecution;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
 import net.maswag.falcaun.oracle.NumericMembershipOracle;
@@ -125,7 +126,9 @@ class PythonContinuousSamplingTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void membershipQueryWithTermination(boolean onlyNew) throws Exception {
-        NumericSULMapper mapper = new NumericSULMapper(List.of(Map.of('a', 0.0, 'c', 1.0)), List.of('c'), List.of(Map.of('a', 5.0)), new ExtendedSignalMapper());
+        NumericSULMapper mapper = new NumericSULMapper(
+                new ScalarInputMapper(Map.of('a', 0.0, 'c', 1.0)),
+                List.of('c'), List.of(Map.of('a', 5.0)), new ExtendedSignalMapper());
         try (PythonContinuousNumericSUL sul = sul("[i - 0.5, i] if i > 0 else [0.0]", onlyNew, 1.0, TERMINATING.formatted(2))) {
             PrefixExecution execution = sul.executePrefix(Word.fromSymbols(List.of(0.0), List.of(1.0), List.of(0.0)));
             assertTrue(execution.terminated());

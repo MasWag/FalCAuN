@@ -49,9 +49,9 @@ var signalStep = 5.0
 val simulinkSimulationStep = 0.0025
 
 // Define the input mapper
-val throttleValues = listOf(0.0, 1.0)
-val brakeValues = listOf(0.0, 1.0)
-val inputMapper = InputMapperReader.make(listOf(throttleValues, brakeValues))
+val throttleMapper = ScalarInputMapper(0.0, 1.0)
+val brakeMapper = ScalarInputMapper(0.0, 1.0)
+val inputMapper = ProductInputMapper(listOf(throttleMapper, brakeMapper))
 
 // Define the output signal names
 val y1 = "signal(0)"

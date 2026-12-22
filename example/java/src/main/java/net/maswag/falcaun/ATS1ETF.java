@@ -1,5 +1,8 @@
 package net.maswag.falcaun;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ProductInputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.maswag.falcaun.temporal.STLFactory;
 import net.maswag.falcaun.temporal.TemporalLogic.STLCost;
 import net.maswag.falcaun.signal.SimpleSignalMapper;
@@ -31,7 +34,8 @@ public class ATS1ETF {
         brakeMapper.put('a', 0.0);
         brakeMapper.put('h', 325.0);
 
-        List<Map<Character, Double>> inputMapper = new ArrayList<>(Arrays.asList(throttleMapper, brakeMapper));
+        InputMapper inputMapper = new ProductInputMapper(List.of(
+                new ScalarInputMapper(throttleMapper), new ScalarInputMapper(brakeMapper)));
 
         //{120, 160, 170, 200}.
         Map<Character, Double> velocityMapper = new HashMap<>();

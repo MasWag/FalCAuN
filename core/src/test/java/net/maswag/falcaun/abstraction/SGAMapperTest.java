@@ -51,7 +51,7 @@ class SGAMapperTest {
         Map<Character, Double> gearMap = new HashMap<>();
         gearMap.put('a', 4.0);
 
-        List<Map<Character, Double>> inputMapper = Collections.emptyList();
+        InputMapper inputMapper = new ProductInputMapper(List.of());
         List<Map<Character, Double>> outputMapper = Arrays.asList(velocityMap, rotationMap, gearMap);
         List<Character> largest = Arrays.asList('c', 'd', 'b');
         SignalMapper sigMap = new ExtendedSignalMapper();

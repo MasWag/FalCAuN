@@ -79,7 +79,9 @@ Both input and output mappers are specified by TSV files.
 
 ### Input mapper
 
-Input mapper specifies the possible input values of each signal (e.g., brake and throttle). Each signal can take a different number of inputs i.e., N0 and N1 can be different.
+Each row lists the possible numerical values of one input signal, such as throttle or brake.
+Rows may have different lengths. Each row needs at least one numerical value.
+The reader skips `inf` placeholders and assigns letters starting at `a` in each row.
 
 ```
 <value 1 of signal(0)>	<value 2 of signal(0)>	...	<value N0 of signal(0)>
@@ -96,6 +98,8 @@ For example, the following shows that:
 10	40
 0	50	100
 ```
+
+The product has six letters. For example, `bc` maps to `[40, 100]`.
 
 ### Output mapper
 

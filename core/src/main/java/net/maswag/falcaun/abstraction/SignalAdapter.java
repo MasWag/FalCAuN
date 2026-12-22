@@ -2,29 +2,26 @@ package net.maswag.falcaun.abstraction;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.automatalib.alphabet.Alphabet;
-import net.automatalib.alphabet.impl.GrowingMapAlphabet;
 import net.maswag.falcaun.signal.IOSignalPiece;
 
 
 /**
  * I/O Mapper between abstract/concrete signals using InputMapper and OutputMapper.
  * <p>
- * This class implements the SULMapper interface to provide mapping between abstract
- * string-based inputs/outputs and concrete signal-based inputs/outputs. It uses
- * InputMapper and OutputMapper for the mapping operations.
+ * Delegates input concretization and alphabet construction to {@link InputMapper}
+ * and discretizes outputs using the thresholds in {@link OutputMapper}.
  *
  * @author Masaki Waga {@literal <masakiwaga@gmail.com>}
  */
 @Slf4j
 public class SignalAdapter implements ComponentWiseSignalDiscretizer {
-    private final Map<String, List<Double>> inputMappings;
+    private final InputMapper inputMapper;
     @Getter
     private final List<Character> largestOutputs;
     @Getter
@@ -38,29 +35,7 @@ public class SignalAdapter implements ComponentWiseSignalDiscretizer {
      * @param outputMapper The OutputMapper for mapping concrete outputs to abstract outputs.
      */
     public SignalAdapter(InputMapper inputMapper, OutputMapper outputMapper) {
-        // Create input mappings
-        Map<String, List<Double>> tmpMapper = new HashMap<>();
-
-        for (Map<Character, Double> map : inputMapper) {
-            if (tmpMapper.isEmpty()) {
-                // When this is the first iteration, we just copy the inputMapper of the first dimension
-                for (Map.Entry<Character, Double> elem : map.entrySet()) {
-                    tmpMapper.put(String.valueOf(elem.getKey()), new ArrayList<>(Collections.singletonList(elem.getValue())));
-                }
-            } else {
-                // When this is not the first iteration, we append the new elements to the current inputMapper.
-                Map<String, List<Double>> nextMapper = new HashMap<>();
-                for (Map.Entry<String, List<Double>> tElem : tmpMapper.entrySet()) {
-                    for (Map.Entry<Character, Double> cElem : map.entrySet()) {
-                        ArrayList<Double> tmpValue = new ArrayList<>(tElem.getValue());
-                        tmpValue.add(cElem.getValue());
-                        nextMapper.put(tElem.getKey() + cElem.getKey(), tmpValue);
-                    }
-                }
-                tmpMapper = nextMapper;
-            }
-        }
-        this.inputMappings = tmpMapper;
+        this.inputMapper = inputMapper;
         this.largestOutputs = outputMapper.getLargest();
 
         abstractOutputs = new ArrayList<>();
@@ -87,7 +62,7 @@ public class SignalAdapter implements ComponentWiseSignalDiscretizer {
 
     @Override
     public List<Double> mapInput(String s) {
-        return (s == null) ? null : inputMappings.get(s);
+        return inputMapper.mapInput(s);
     }
 
     @Override
@@ -124,11 +99,11 @@ public class SignalAdapter implements ComponentWiseSignalDiscretizer {
 
     @Override
     public Alphabet<String> constructAbstractAlphabet() {
-        return new GrowingMapAlphabet<>(this.inputMappings.keySet());
+        return inputMapper.constructAbstractAlphabet();
     }
 
     @Override
     public Alphabet<List<Double>> constructConcreteAlphabet() {
-        return new GrowingMapAlphabet<>(this.inputMappings.values());
+        return inputMapper.constructConcreteAlphabet();
     }
 }

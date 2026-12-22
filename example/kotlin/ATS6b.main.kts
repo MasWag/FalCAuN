@@ -47,9 +47,9 @@ import java.io.StringReader
 import kotlin.streams.toList
 
 // Define the input and output mappers
-val throttleValues = listOf(0.0, 50.0, 100.0)
-val brakeValues = listOf(0.0, 325.0)
-val inputMapper = InputMapperReader.make(listOf(throttleValues, brakeValues))
+val throttleMapper = ScalarInputMapper(0.0, 50.0, 100.0)
+val brakeMapper = ScalarInputMapper(0.0, 325.0)
+val inputMapper = ProductInputMapper(listOf(throttleMapper, brakeMapper))
 val velocityValues = listOf(50.0, null)
 val accelerationValues = listOf(3000.0, null)
 val ignoreValues = listOf(null)

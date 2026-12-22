@@ -1,5 +1,8 @@
 package net.maswag.falcaun.simulink;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ProductInputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import org.junit.jupiter.api.*;
 
 import net.maswag.falcaun.temporal.AdaptiveSTLList;
@@ -50,18 +53,13 @@ class SimulinkSULVerifierTest {
         initScript = "cd " + PWD + "/src/test/resources/MATLAB; initAFC;";
         signalStep = 10.0;
         // Construct the mapper
-        List<Map<Character, Double>> inputMapper;
+        InputMapper inputMapper;
         List<Map<Character, Double>> outputMapper;
         List<Character> largest;
 
         {
-            Map<Character, Double> mapper1 = new HashMap<>();
-            mapper1.put('a', 00.0);
-            mapper1.put('b', 80.0);
-            Map<Character, Double> mapper2 = new HashMap<>();
-            mapper2.put('a', 0.0);
-            mapper2.put('b', 9000.0);
-            inputMapper = new ArrayList<>(Arrays.asList(mapper1, mapper2));
+            inputMapper = new ProductInputMapper(List.of(
+                    new ScalarInputMapper(0.0, 80.0), new ScalarInputMapper(0.0, 9000.0)));
         }
         {
             Map<Character, Double> mapper1 = new HashMap<>();
@@ -103,7 +101,7 @@ class SimulinkSULVerifierTest {
     void runZHA19_AFC1() {
         // Try AFC1 in ZHA19 (https://arxiv.org/pdf/1905.07549.pdf)
         // Construct the mapper
-        List<Map<Character, Double>> inputMapper;
+        InputMapper inputMapper;
         List<Map<Character, Double>> outputMapper;
         List<Character> largest;
 
@@ -136,7 +134,8 @@ class SimulinkSULVerifierTest {
             engineSpeedMapper.put('i', 1060.0);
             engineSpeedMapper.put('j', 1080.0);
             engineSpeedMapper.put('k', 1100.0);
-            inputMapper = new ArrayList<>(Arrays.asList(pedalAngleMapper, engineSpeedMapper));
+            inputMapper = new ProductInputMapper(List.of(
+                    new ScalarInputMapper(pedalAngleMapper), new ScalarInputMapper(engineSpeedMapper)));
         }
         Function<IOSignalPiece<List<Double>>, Double> mu = a -> abs(a.getOutputSignal().get(0) -
                 a.getOutputSignal().get(1)) / a.getOutputSignal().get(1);
@@ -188,7 +187,7 @@ class SimulinkSULVerifierTest {
     void runHAF14_AT4() {
         // Try AT4 in HAF14 (https://easychair.org/publications/open/4bfq)
         // Construct the mapper
-        List<Map<Character, Double>> inputMapper;
+        InputMapper inputMapper;
         List<Map<Character, Double>> outputMapper;
         List<Character> largest;
 
@@ -221,7 +220,8 @@ class SimulinkSULVerifierTest {
             engineSpeedMapper.put('i', 1060.0);
             engineSpeedMapper.put('j', 1080.0);
             engineSpeedMapper.put('k', 1100.0);
-            inputMapper = new ArrayList<>(Arrays.asList(pedalAngleMapper, engineSpeedMapper));
+            inputMapper = new ProductInputMapper(List.of(
+                    new ScalarInputMapper(pedalAngleMapper), new ScalarInputMapper(engineSpeedMapper)));
         }
         Function<IOSignalPiece<List<Double>>, Double> mu =
                 a -> abs(a.getOutputSignal().get(0) - a.getOutputSignal().get(1)) / a.getOutputSignal().get(1);
@@ -280,7 +280,7 @@ class SimulinkSULVerifierTest {
 
     @Nested
     class AutoTransTest {
-        List<Map<Character, Double>> inputMapper;
+        InputMapper inputMapper;
         List<Map<Character, Double>> outputMapper;
         List<Character> largest;
 
@@ -291,13 +291,8 @@ class SimulinkSULVerifierTest {
 
             // Construct the mapper
             {
-                Map<Character, Double> mapper1 = new HashMap<>();
-                mapper1.put('a', 00.0);
-                mapper1.put('b', 100.0);
-                Map<Character, Double> mapper2 = new HashMap<>();
-                mapper2.put('a', 0.0);
-                mapper2.put('b', 325.0);
-                inputMapper = new ArrayList<>(Arrays.asList(mapper1, mapper2));
+                inputMapper = new ProductInputMapper(List.of(
+                        new ScalarInputMapper(0.0, 100.0), new ScalarInputMapper(0.0, 325.0)));
             }
             {
                 Map<Character, Double> mapper1 = new HashMap<>();

@@ -1,5 +1,8 @@
 package net.maswag.falcaun.simulink;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ProductInputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.automatalib.word.Word;
 import net.maswag.falcaun.signal.IOSignalPiece;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
@@ -14,14 +17,14 @@ import java.util.function.Function;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 class SimulinkSULMapperTest {
 
-    private List<Map<Character, Double>> inputMapper;
+    private InputMapper inputMapper;
     private NumericSULMapper mapper;
 
 
     @Test
     void mapInput() {
-        for (Map.Entry<Character, Double> c1 : inputMapper.get(0).entrySet()) {
-            for (Map.Entry<Character, Double> c2 : inputMapper.get(1).entrySet()) {
+        for (Map.Entry<Character, Double> c1 : Map.of('a', 10.0, 'b', 20.0).entrySet()) {
+            for (Map.Entry<Character, Double> c2 : Map.of('a', -100.0, 'b', 0.0, 'c', 100.0).entrySet()) {
                 String abstractInput = String.valueOf(c1.getKey()) + c2.getKey();
                 List<Double> expected = new ArrayList<>(Arrays.asList(c1.getValue(), c2.getValue()));
                 List<Double> result = mapper.mapInput(abstractInput);
@@ -80,14 +83,8 @@ class SimulinkSULMapperTest {
     @BeforeEach
     void setUp() {
         {
-            Map<Character, Double> mapper1 = new HashMap<>();
-            mapper1.put('a', 10.0);
-            mapper1.put('b', 20.0);
-            Map<Character, Double> mapper2 = new HashMap<>();
-            mapper2.put('a', -100.0);
-            mapper2.put('b', 0.0);
-            mapper2.put('c', 100.0);
-            inputMapper = new ArrayList<>(Arrays.asList(mapper1, mapper2));
+            inputMapper = new ProductInputMapper(List.of(
+                    new ScalarInputMapper(10.0, 20.0), new ScalarInputMapper(-100.0, 0.0, 100.0)));
         }
         Function<IOSignalPiece<List<Double>>, Double> diff = a -> a.getOutputSignal().get(0) - a.getOutputSignal().get(1);
         List<Function<IOSignalPiece<List<Double>>, Double>> sigMap = new ArrayList<>(Collections.singletonList(diff));

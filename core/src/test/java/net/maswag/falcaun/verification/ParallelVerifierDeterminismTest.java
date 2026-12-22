@@ -1,5 +1,7 @@
 package net.maswag.falcaun.verification;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.maswag.falcaun.CountingNumericSUL;
 import net.maswag.falcaun.ForkableCountingSUL;
 import net.maswag.falcaun.NumericSUL;
@@ -29,8 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ParallelVerifierDeterminismTest {
     private static final int LENGTH = 4;
-    private static final List<Map<Character, Double>> INPUT_MAPPER =
-            Collections.singletonList(Map.of('a', 0.0, 'b', 1.0, 'c', 2.0));
+    private static final InputMapper INPUT_MAPPER = new ScalarInputMapper(0.0, 1.0, 2.0);
     private static final List<Map<Character, Double>> OUTPUT_MAPPER =
             Collections.singletonList(Map.of('a', 1.5, 'b', 3.5));
     private static final List<Character> LARGEST = Collections.singletonList('c');

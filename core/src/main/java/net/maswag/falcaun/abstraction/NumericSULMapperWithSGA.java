@@ -19,7 +19,7 @@ import net.maswag.falcaun.temporal.TemporalLogic;
 public class NumericSULMapperWithSGA extends PostComposedSignalDiscretizer {
     private final Map<String, String> postOutputMapper;
 
-    public NumericSULMapperWithSGA(List<Map<Character, Double>> inputMapper,
+    public NumericSULMapperWithSGA(InputMapper inputMapper,
                                 List<Character> largestOutputs, List<Map<Character, Double>> outputMapper,
                                 SignalMapper sigMap, List<TemporalLogic.STLCost> formulaList, boolean partial){
         NumericSULMapper baseMapper = new NumericSULMapper(inputMapper, largestOutputs, outputMapper, sigMap);
@@ -35,14 +35,14 @@ public class NumericSULMapperWithSGA extends PostComposedSignalDiscretizer {
         super.setPostMapper(sgaMapper);
     }
 
-    public NumericSULMapperWithSGA(List<Map<Character, Double>> inputMapper,
+    public NumericSULMapperWithSGA(InputMapper inputMapper,
                                    OutputMapper outputMapper,
                                    SignalMapper sigMap, List<TemporalLogic.STLCost> formulaList, boolean partial) {
         this(inputMapper, outputMapper.getLargest(), outputMapper.getOutputMapper(), sigMap, formulaList, partial);
     }
 
     @Deprecated
-    public NumericSULMapperWithSGA(List<Map<Character, Double>> inputMapper,
+    public NumericSULMapperWithSGA(InputMapper inputMapper,
                                    OutputMapperReader outputMapperReader,
                                    SignalMapper sigMap, List<TemporalLogic.STLCost> formulaList, boolean partial) {
         this(inputMapper, outputMapperReader.getLargest(), outputMapperReader.getOutputMapper(), sigMap, formulaList, partial);

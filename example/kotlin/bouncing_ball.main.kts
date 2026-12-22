@@ -22,8 +22,7 @@ import kotlin.streams.toList
 surpressesLog()
 
 // Define the input mapper
-val windValues = listOf(0.0, 2.5)
-val inputMapper = InputMapper.make(listOf(windValues))
+val inputMapper = ScalarInputMapper(0.0, 2.5)
 
 // Define the output mapper
 val positionValues = listOf(45.0, null)

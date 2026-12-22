@@ -3,8 +3,8 @@ package net.maswag.falcaun.temporal;
 import lombok.AllArgsConstructor;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.maswag.falcaun.abstraction.InputMapper;
 import net.maswag.falcaun.temporal.parser.STLBaseVisitor;
-import net.maswag.falcaun.temporal.parser.STLVisitor;
 import net.maswag.falcaun.temporal.parser.STLParser;
 import net.maswag.falcaun.temporal.TemporalImply.STLImply;
 import net.maswag.falcaun.temporal.TemporalRelease.STLRelease;
@@ -23,7 +23,7 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class STLVisitorImpl extends STLBaseVisitor<TemporalLogic.STLCost> {
-    private List<Map<Character, Double>> inputMapper;
+    private InputMapper inputMapper;
     private List<Map<Character, Double>> outputMapper;
     private List<Character> largest;
 

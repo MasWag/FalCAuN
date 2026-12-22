@@ -9,7 +9,7 @@ Example
 The following system outputs the running sum of its inputs, and the sum never reaches 100 within four steps.
 
 ```kotlin
-val inputMapper = listOf(mapOf('a' to 0.0, 'b' to 1.0, 'c' to 2.0))
+val inputMapper = ScalarInputMapper(0.0, 1.0, 2.0)
 val outputMapper = listOf(mapOf('a' to 3.0, 'b' to 100.0))
 val largest = listOf('c')
 val mapper = NumericSULMapper(inputMapper, largest, outputMapper, SimpleSignalMapper())

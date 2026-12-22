@@ -22,7 +22,8 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (import '(net.maswag.falcaun.abstraction
-          InputMapperReader
+          ProductInputMapper
+          ScalarInputMapper
           NumericSULMapper
           OutputMapperReader))
 (import '(net.maswag.falcaun.oracle
@@ -45,7 +46,8 @@
 (def input-mapper
   (let [throttle-values [0.0 100.0]
         brake-values [0.0 325.0]]
-    (InputMapperReader/make [throttle-values brake-values])))
+    (ProductInputMapper. [(ScalarInputMapper. (double-array throttle-values))
+                          (ScalarInputMapper. (double-array brake-values))])))
 
 (def output-mapper-reader
   (let [velocity-values [20.0 40.0 60.0 80.0 100.0 120.0 nil]

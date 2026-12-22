@@ -1,7 +1,6 @@
 package net.maswag.falcaun.abstraction;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -20,7 +19,7 @@ class NumericSULMapperWithSGATest {
     @Test
     void mapConcreteShouldReturnDerivedOutputs() {
         // Arrange: one-dimensional input/output with a derived signal appended by SignalMapper
-        List<Map<Character, Double>> inputMapper = List.of(Map.of('a', 1.0));
+        InputMapper inputMapper = new ScalarInputMapper(1.0);
         List<Map<Character, Double>> outputMapper = List.of(Map.of('a', 0.0), Map.of('a', 1.0));
         List<Character> largestOutputs = List.of('b', 'b');
         SignalMapper signalMapper = SimpleSignalMapper.parse(List.of("signal(0) + 1.0"));
