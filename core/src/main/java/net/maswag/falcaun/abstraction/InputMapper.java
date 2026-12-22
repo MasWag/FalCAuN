@@ -10,9 +10,10 @@ import net.maswag.falcaun.temporal.STLAbstractAtomic.Operation;
 /**
  * A finite alphabet of input letters and their numerical concretizations.
  * A letter is a whole string. Its length need not equal the numerical dimension.
- * For example, if two scalar mappers map {@code b} to {@code 1.0} and {@code c} to {@code 30.0},
- * their {@link ProductInputMapper} maps {@code bc} to {@code [1.0, 30.0]}.
  * Implementations should be immutable.
+ *
+ * @see ScalarInputMapper
+ * @see ProductInputMapper
  */
 public interface InputMapper {
     /** Returns the numerical vector for a letter, or null for null or unknown letters. */

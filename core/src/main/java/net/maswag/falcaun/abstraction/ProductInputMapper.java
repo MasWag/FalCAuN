@@ -10,6 +10,10 @@ import net.maswag.falcaun.temporal.STLAbstractAtomic.Operation;
 /**
  * Cartesian product in component order. Both letters and vectors are concatenated.
  * A product with no components has dimension zero and an empty alphabet.
+ *
+ * <p>For example, if the first scalar mapper maps {@code b} to {@code 1.0} and
+ * the second maps {@code c} to {@code 30.0}, their product maps {@code bc}
+ * to {@code [1.0, 30.0]}.</p>
  */
 public final class ProductInputMapper implements InputMapper {
     private final List<InputMapper> components;
