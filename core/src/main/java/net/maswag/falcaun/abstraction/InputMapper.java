@@ -11,12 +11,6 @@ import net.maswag.falcaun.temporal.STLAbstractAtomic.Operation;
  * A finite alphabet of input letters and their numerical concretizations.
  * A letter is a whole string. Its length need not equal the numerical dimension.
  * Implementations should be immutable.
- * <pre>{@code
- * InputMapper mapper = new ProductInputMapper(List.of(
- *     new ScalarInputMapper(0.0, 1.0),
- *     new ScalarInputMapper(10.0, 20.0, 30.0)));
- * // mapper.mapInput("bc") returns [1.0, 30.0]
- * }</pre>
  */
 public interface InputMapper {
     /** Returns the numerical vector for a letter, or null for null or unknown letters. */
