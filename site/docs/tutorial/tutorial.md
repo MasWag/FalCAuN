@@ -246,6 +246,10 @@ Adding a numerical signal gives six letters and four coordinates.
 For example, `mixed.mapInput("bb")` gives `[0.0, 100.0, 0.0, 1.0]`.
 The STL predicate `input(1) == 100.0` selects both `ba` and `bb`.
 
+Up to 26 commands use letters starting at `a`. Larger alphabets use fixed-width
+command names. For example, 31 commands use `cmd00` through `cmd30`. Each name
+still selects one coordinate.
+
 References
 ----------
 

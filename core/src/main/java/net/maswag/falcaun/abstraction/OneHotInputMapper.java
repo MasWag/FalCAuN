@@ -19,16 +19,17 @@ import net.maswag.falcaun.temporal.STLAbstractAtomic.Operation;
  * for identical letters and M for any two distinct letters.
  */
 public final class OneHotInputMapper implements InputMapper {
-    private final int size;
+    private final List<String> letters;
     private final double scale;
 
     /**
-     * Assigns consecutive characters starting at 'a', one per numerical coordinate.
+     * Uses consecutive letters starting at {@code a} for up to 26 categories.
+     * Larger alphabets use {@code cmd} followed by a zero-based index padded to
+     * the width of the largest index, e.g. {@code cmd00} through {@code cmd30}.
      *
-     * @param size number of categories
+     * @param size number of categories, from 1 to 65,439
      * @param scale value of the selected coordinate
-     * @throws IllegalArgumentException if size is nonpositive or exceeds the available
-     *         character range, or if scale is nonpositive or nonfinite
+     * @throws IllegalArgumentException if size is outside this range or scale is nonpositive or nonfinite
      */
     public OneHotInputMapper(int size, double scale) {
         if (size <= 0 || size > Character.MAX_VALUE - 'a' + 1) {
@@ -37,40 +38,43 @@ public final class OneHotInputMapper implements InputMapper {
         if (scale <= 0 || !Double.isFinite(scale)) {
             throw new IllegalArgumentException("Scale must be positive and finite");
         }
-        this.size = size;
+        List<String> names = new ArrayList<>(size);
+        int width = Integer.toString(size - 1).length();
+        for (int i = 0; i < size; i++) {
+            if (size <= 26) {
+                names.add(String.valueOf((char) ('a' + i)));
+            } else {
+                String digits = Integer.toString(i);
+                names.add("cmd" + "0".repeat(width - digits.length()) + digits);
+            }
+        }
+        letters = List.copyOf(names);
         this.scale = scale;
     }
 
     @Override
     public List<Double> mapInput(String input) {
-        if (input == null || input.length() != 1) {
+        if (input == null) {
             return null;
         }
-        int index = input.charAt(0) - 'a';
-        if (index < 0 || index >= size) {
+        // Fixed-width names sort in coordinate order.
+        int index = Collections.binarySearch(letters, input);
+        if (index < 0) {
             return null;
         }
-        List<Double> vector = new ArrayList<>(Collections.nCopies(size, 0.0));
+        List<Double> vector = new ArrayList<>(Collections.nCopies(letters.size(), 0.0));
         vector.set(index, scale);
         return List.copyOf(vector);
     }
 
-    private String letter(int index) {
-        return String.valueOf((char) ('a' + index));
-    }
-
     @Override
     public Alphabet<String> constructAbstractAlphabet() {
-        GrowingMapAlphabet<String> alphabet = new GrowingMapAlphabet<>();
-        for (int i = 0; i < size; i++) {
-            alphabet.addSymbol(letter(i));
-        }
-        return alphabet;
+        return new GrowingMapAlphabet<>(letters);
     }
 
     @Override
     public int getDimension() {
-        return size;
+        return letters.size();
     }
 
     /**
@@ -80,13 +84,13 @@ public final class OneHotInputMapper implements InputMapper {
      */
     @Override
     public Set<String> getSatisfyingInputs(int index, Operation operation, double threshold) {
-        Objects.checkIndex(index, size);
-        if ((operation == Operation.EQ || operation == Operation.NE)
-                && threshold != scale && !(size > 1 && threshold == 0.0)) {
+        Objects.checkIndex(index, letters.size());
+        boolean available = threshold == scale || (letters.size() > 1 && threshold == 0.0);
+        if ((operation == Operation.EQ || operation == Operation.NE) && !available) {
             throw new NoSuchElementException("No input value equal to " + threshold);
         }
         Set<String> result = new HashSet<>();
-        for (int i = 0; i < size; i++) {
+        for (int i = 0; i < letters.size(); i++) {
             double value = i == index ? scale : 0.0;
             boolean matches = switch (operation) {
                 case EQ -> value == threshold;
@@ -95,7 +99,7 @@ public final class OneHotInputMapper implements InputMapper {
                 case GT -> value > threshold;
             };
             if (matches) {
-                result.add(letter(i));
+                result.add(letters.get(i));
             }
         }
         return result;

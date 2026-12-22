@@ -7,10 +7,16 @@ import java.util.Set;
 import java.util.function.DoublePredicate;
 import java.util.stream.Collectors;
 
+import de.learnlib.driver.simulator.MealySimulatorSUL;
+import de.learnlib.oracle.membership.SULOracle;
+import net.automatalib.automaton.transducer.impl.CompactMealy;
 import net.automatalib.word.Word;
 import net.maswag.falcaun.signal.IODiscreteSignal;
+import net.maswag.falcaun.signal.SimpleSignalMapper;
 import net.maswag.falcaun.temporal.STLAbstractAtomic.Operation;
 import net.maswag.falcaun.temporal.STLFactory;
+import net.maswag.falcaun.temporal.StaticSTLList;
+import net.maswag.falcaun.verification.BlackBoxVerifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -108,6 +114,52 @@ class OneHotInputMapperTest {
                 checkPredicate(mapper, i, NE, t, x -> x != t);
             }
         }
+    }
+
+    @Test
+    void fixedWidthCommandNames() {
+        assertEquals("z", new OneHotInputMapper(26, 1.0).constructAbstractAlphabet().getSymbol(25));
+        InputMapper inputs = new OneHotInputMapper(101, 1.0);
+        var alphabet = inputs.constructAbstractAlphabet();
+        assertEquals("cmd000", alphabet.getSymbol(0));
+        assertEquals("cmd099", alphabet.getSymbol(99));
+        assertEquals("cmd100", alphabet.getSymbol(100));
+        for (String invalid : List.of("a", "cmd0", "cmd00", "cmd0000", "cmd101", "cmd-01")) {
+            assertNull(inputs.mapInput(invalid));
+        }
+        InputMapper mixed = new ProductInputMapper(List.of(inputs, scalar));
+        assertEquals(Set.of("cmd099a", "cmd099b"), mixed.getSatisfyingInputs(99, EQ, 1.0));
+        assertEquals(1.0, mixed.mapInput("cmd099b").get(101));
+    }
+
+    @Test
+    void specificationGuidedAbstractionWith27Commands() {
+        InputMapper inputs = new OneHotInputMapper(27, 1.0);
+        OutputMapper outputs = new OutputMapper(List.of(List.of(0.0), List.of()));
+        var property = new STLFactory().parse("[] (input(26) == 1.0 -> output(0) <= 0.0)", inputs, outputs);
+        var mapper = new NumericSULMapperWithSGA(inputs, outputs, new SimpleSignalMapper(), List.of(property), false);
+        assertNotEquals(mapper.mapAbstractOutput("aa"), mapper.mapAbstractOutput("ba"));
+        assertEquals(1.0, mapper.mapInput("cmd26").get(26));
+    }
+
+    @Test
+    void standardVerificationWith31Commands() {
+        InputMapper inputs = new OneHotInputMapper(31, 1.0);
+        var alphabet = inputs.constructAbstractAlphabet();
+        var model = new CompactMealy<String, String>(alphabet);
+        var state = model.addInitialState();
+        for (String letter : alphabet) {
+            model.addTransition(state, letter, state, inputs.mapInput(letter).get(30) == 1.0 ? "ba" : "aa");
+        }
+        var sul = new MealySimulatorSUL<>(model);
+        var oracle = new SULOracle<>(sul);
+        OutputMapper outputs = new OutputMapper(List.of(List.of(0.0), List.of()));
+        var property = new STLFactory().parse("[] (output(0) <= 0.0)", inputs, outputs);
+        var properties = new StaticSTLList<List<Double>>(List.of(property));
+        properties.setMemOracle(oracle);
+        var result = new BlackBoxVerifier<>(oracle, sul, properties, alphabet).run();
+        assertTrue(result.allTargetsFalsified());
+        assertEquals(Word.fromLetter("cmd30"), result.counterexamples().getFirst().abstractInput());
     }
 
     @Test
