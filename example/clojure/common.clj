@@ -3,7 +3,6 @@
 (import '(ch.qos.logback.classic Level Logger))
 (import '(net.automatalib.modelchecker.ltsmin AbstractLTSmin LTSminVersion))
 (import '(net.maswag.falcaun.abstraction
-          InputMapperReader
           NumericSULMapper
           OutputMapperReader))
 (import '(net.maswag.falcaun.oracle
@@ -83,7 +82,7 @@
   "Parse a list of STL formulas using the given mappers.
 
   - stl-list: sequence of STL strings.
-  - input-mapper: `InputMapperReader` instance (domain discretization).
+  - input-mapper: `InputMapper` instance (domain discretization).
   - output-mapper-reader: `OutputMapperReader` (range discretization) with
     accessible output mapper and largest symbols.
 
@@ -134,7 +133,7 @@
 (defn make-mapper
   "Create a NumericSULMapper from input and output mappers.
    
-   - input-mapper: InputMapperReader instance.
+   - input-mapper: InputMapper instance.
    - output-mapper-reader: OutputMapperReader instance.
    - signal-deriver-exprs: Optional expressions for the signal deriver.
    

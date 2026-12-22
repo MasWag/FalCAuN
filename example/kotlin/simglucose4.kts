@@ -20,8 +20,7 @@ surpressesLog()
 
 // Define the input and output mappers
 val ignoreValues = listOf(null)
-val mealSizeValues = listOf(0.0, 50.0)
-val inputMapper = InputMapperReader.make(listOf(mealSizeValues))
+val inputMapper = ScalarInputMapper(0.0, 50.0)
 val minbgValues = listOf(70.0, null)
 val maxbgValues = listOf(180.0, null)
 val insulinValues = listOf(null)

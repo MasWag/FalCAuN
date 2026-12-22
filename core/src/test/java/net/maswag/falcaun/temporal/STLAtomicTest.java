@@ -3,6 +3,8 @@ package net.maswag.falcaun.temporal;
 import net.automatalib.word.Word;
 import net.automatalib.word.WordBuilder;
 import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ProductInputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.maswag.falcaun.abstraction.OutputMapper;
 import net.maswag.falcaun.abstraction.SignalAdapter;
 import net.maswag.falcaun.signal.IODiscreteSignal;
@@ -19,6 +21,18 @@ import org.apache.commons.lang3.tuple.Pair;
 import static org.junit.jupiter.api.Assertions.*;
 
 class STLAtomicTest {
+
+    @Test
+    void nestedInputPredicateUsesNumericalCoordinates() {
+        InputMapper input = new ProductInputMapper(List.of(
+                new ScalarInputMapper(1.0, 2.0),
+                new ProductInputMapper(List.of(new ScalarInputMapper('x', 4.0, 8.0),
+                        new ScalarInputMapper(-1.0)))));
+        STLCost predicate = new STLFactory().parse("input(1) > 5.0", input, new OutputMapper(List.of()));
+        assertEquals(Set.of("aya", "bya"), predicate.getSatisfyingAtomicPropositions());
+        Word<List<Double>> signal = Word.fromLetter(input.mapInput("bya"));
+        assertEquals(3.0, predicate.apply(new IODiscreteSignal<>(signal, signal)));
+    }
 
     @Test
     void applyEmpty() {
@@ -60,10 +74,10 @@ class STLAtomicTest {
     @Test
     void getAllAPsInput() {
         STLInputAtomic formula = new STLInputAtomic(0, STLOutputAtomic.Operation.NE, 2);
-        List<Map<Character, Double>> inputMapper = new ArrayList<>();
-        inputMapper.add(Map.of('a', 1.0, 'b', 2.0, 'c', 3.0));
-        inputMapper.add(Map.of('a', 1.0, 'b', 2.0));
-        inputMapper.add(Map.of('a', 1.0));
+        InputMapper inputMapper = new ProductInputMapper(List.of(
+                new ScalarInputMapper(1.0, 2.0, 3.0),
+                new ScalarInputMapper(1.0, 2.0),
+                new ScalarInputMapper(1.0)));
         formula.setInputMapper(inputMapper);
         Set<String> expected = Set.of("aaa", "aba", "baa", "bba", "caa", "cba");
         Set<String> actual = formula.getAllAPs();
@@ -108,15 +122,15 @@ class STLAtomicTest {
     @Test
     void toAbstractStringInput() {
         STLInputAtomic formula = new STLInputAtomic(0, STLInputAtomic.Operation.NE, 2);
-        List<Map<Character, Double>> inputMapper = new ArrayList<>();
-        inputMapper.add(Map.of('a', 1.0, 'b', 2.0, 'c', 3.0));
-        inputMapper.add(Map.of('a', 1.0, 'b', 2.0));
-        inputMapper.add(Map.of('a', 1.0));
+        InputMapper inputMapper = new ProductInputMapper(List.of(
+                new ScalarInputMapper(1.0, 2.0, 3.0),
+                new ScalarInputMapper(1.0, 2.0),
+                new ScalarInputMapper(1.0)));
         formula.setInputMapper(inputMapper);
         Set<String> expected = Set.of("aaa", "aba", "caa", "cba");
         // We do an ad hoc parsing of the abstract string to get the atomic propositions
         Set<String> actual = Arrays.stream(formula.toAbstractString()
-                .split("\"")).filter(s -> s.length() == 3).collect(Collectors.toSet());
+                .split("\"")).filter(formula.getAllAPs()::contains).collect(Collectors.toSet());
 
         assertEquals(expected, actual);
 
@@ -128,10 +142,10 @@ class STLAtomicTest {
 
     @Test
     void toAbstractStringOutputDisjunction() {
-        List<Map<Character, Double>> inputMapper = new ArrayList<>();
-        inputMapper.add(Map.of('a', 1.0, 'b', 2.0, 'c', 3.0));
-        inputMapper.add(Map.of('a', 1.0, 'b', 2.0));
-        inputMapper.add(Map.of('a', 1.0));
+        InputMapper inputMapper = new ProductInputMapper(List.of(
+                new ScalarInputMapper(1.0, 2.0, 3.0),
+                new ScalarInputMapper(1.0, 2.0),
+                new ScalarInputMapper(1.0)));
 
         STLInputAtomic formula1 = new STLInputAtomic(0, STLInputAtomic.Operation.NE, 2);
         formula1.setInputMapper(inputMapper);
@@ -142,7 +156,7 @@ class STLAtomicTest {
         Set<String> expected = Set.of("aaa", "aba", "baa", "caa", "cba");
         // We do an ad hoc parsing of the abstract string to get the atomic propositions
         Set<String> actual = Arrays.stream(formula.toAbstractString()
-                .split("\"")).filter(s -> s.length() == 3).collect(Collectors.toSet());
+                .split("\"")).filter(formula.getAllAPs()::contains).collect(Collectors.toSet());
 
         assertEquals(expected, actual);
 
@@ -154,10 +168,10 @@ class STLAtomicTest {
 
     @Test
     void toAbstractStringInputPositive() {
-        List<Map<Character, Double>> inputMapper = new ArrayList<>();
-        inputMapper.add(Map.of('a', 1.0, 'b', 2.0));
-        inputMapper.add(Map.of('x', 1.0));
-        inputMapper.add(Map.of('y', 0.0));
+        InputMapper inputMapper = new ProductInputMapper(List.of(
+                new ScalarInputMapper(1.0, 2.0),
+                new ScalarInputMapper(Map.of('x', 1.0)),
+                new ScalarInputMapper(Map.of('y', 0.0))));
 
         List<Pair<STLInputAtomic, Set<String>>> testCases = List.of(
             Pair.of(new STLInputAtomic(0, STLInputAtomic.Operation.LE, 0.5), Set.of()),
@@ -180,7 +194,7 @@ class STLAtomicTest {
 
             // We do an ad hoc parsing of the abstract string to get the atomic propositions
             var actual = Arrays.stream(formula.toAbstractString()
-                    .split("\"")).filter(s -> s.length() == inputMapper.size()).collect(Collectors.toSet());
+                    .split("\"")).filter(formula.getAllAPs()::contains).collect(Collectors.toSet());
             var expected = test.getRight();
             assertEquals(expected, actual);
         }
@@ -188,10 +202,10 @@ class STLAtomicTest {
 
     @Test
     void toAbstractStringInputNegative() {
-        List<Map<Character, Double>> inputMapper = new ArrayList<>();
-        inputMapper.add(Map.of('a', 1.0, 'b', 2.0));
-        inputMapper.add(Map.of('x', 1.0));
-        inputMapper.add(Map.of('y', 0.0));
+        InputMapper inputMapper = new ProductInputMapper(List.of(
+                new ScalarInputMapper(1.0, 2.0),
+                new ScalarInputMapper(Map.of('x', 1.0)),
+                new ScalarInputMapper(Map.of('y', 0.0))));
 
         List<STLInputAtomic> testCases = List.of(
             new STLInputAtomic(0, STLInputAtomic.Operation.EQ, 0.5),
@@ -264,7 +278,7 @@ class STLAtomicTest {
         outputMapper.add(Map.of('a', 1.0, 'b', 2.0));
         List<Character> largest = List.of('c');
         SignalAdapter adapter = new SignalAdapter(
-                InputMapper.make(Collections.singletonList(Collections.singletonList(1.0))),
+                new ScalarInputMapper(1.0),
                 new OutputMapper(outputMapper, largest));
 
         List<Pair<STLOutputAtomic, Boolean>> tests = List.of(
@@ -358,8 +372,8 @@ class STLAtomicTest {
      */
     @Test
     void inputLeAndGtAreComplementary() {
-        List<Map<Character, Double>> inputMapper = List.of(Map.of('a', 1.0, 'b', 2.0));
-        Map<Character, Double> letterToValue = inputMapper.get(0);
+        Map<Character, Double> letterToValue = Map.of('a', 1.0, 'b', 2.0);
+        InputMapper inputMapper = new ScalarInputMapper(letterToValue);
         for (double threshold : List.of(0.5, 1.0, 1.5, 2.0, 2.5)) {
             STLInputAtomic le = new STLInputAtomic(0, STLAbstractAtomic.Operation.LE, threshold);
             STLInputAtomic gt = new STLInputAtomic(0, STLAbstractAtomic.Operation.GT, threshold);
@@ -393,7 +407,7 @@ class STLAtomicTest {
         List<Map<Character, Double>> outputMapper = List.of(Map.of('a', 1.0, 'b', 2.0));
         List<Character> largest = List.of('c');
         SignalAdapter adapter = new SignalAdapter(
-                InputMapper.make(Collections.singletonList(Collections.singletonList(1.0))),
+                new ScalarInputMapper(1.0),
                 new OutputMapper(outputMapper, largest));
         List<Double> mappedThresholds = List.of(1.0, 2.0);
         for (double threshold : List.of(0.5, 1.0, 1.5, 2.0, 2.5)) {

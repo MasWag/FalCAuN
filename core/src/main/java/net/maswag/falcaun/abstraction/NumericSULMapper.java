@@ -19,18 +19,17 @@ public class NumericSULMapper extends PreComposedSignalDiscretizer{
     /**
      * <p>Constructor for NumericSULMapper.</p>
      *
-     * @param inputMapper    A {@link java.util.List} of {@link java.util.Map}s
-     *                       from a concrete value to the corresponding abstract alphabet.
+     * @param inputMapper    Maps abstract input letters to numerical vectors.
      * @param largestOutputs A {@link java.util.List} of abstract alphabets representing
      *                       a larger value for each output index.
      * @param outputMapper   A {@link java.util.List} of {@link java.util.Map}s
      *                       from an abstract alphabet to the corresponding concrete value.
      * @param sigMap         A {@link SignalMapper} object that constructs additional values from concrete output values.
      */
-    public NumericSULMapper(List<Map<Character, Double>> inputMapper,
+    public NumericSULMapper(InputMapper inputMapper,
                              List<Character> largestOutputs, List<Map<Character, Double>> outputMapper,
                              SignalMapper sigMap) {
-        super(new SignalAdapter(InputMapper.fromMappings(inputMapper), new OutputMapper(outputMapper, largestOutputs)), new SignalDeriver(sigMap));
+        super(new SignalAdapter(inputMapper, new OutputMapper(outputMapper, largestOutputs)), new SignalDeriver(sigMap));
     }
 
     /**
@@ -40,7 +39,7 @@ public class NumericSULMapper extends PreComposedSignalDiscretizer{
      * @param outputMapper The reader of output mapper.
      * @param sigMap             An signal mapper.
      */
-    public NumericSULMapper(List<Map<Character, Double>> inputMapper,
+    public NumericSULMapper(InputMapper inputMapper,
                             OutputMapper outputMapper,
                             SignalMapper sigMap) {
         this(inputMapper, outputMapper.getLargest(), outputMapper.getOutputMapper(), sigMap);
@@ -55,7 +54,7 @@ public class NumericSULMapper extends PreComposedSignalDiscretizer{
      * @deprecated Use {@link NumericSULMapper} with {@link InputMapper} and {@link OutputMapper} instead.
      */
     @Deprecated
-    public NumericSULMapper(List<Map<Character, Double>> inputMapper,
+    public NumericSULMapper(InputMapper inputMapper,
                              OutputMapperReader outputMapperReader,
                              SignalMapper sigMap) {
         this(inputMapper, outputMapperReader.getLargest(), outputMapperReader.getOutputMapper(), sigMap);

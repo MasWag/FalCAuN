@@ -48,23 +48,6 @@ abstract public class STLAbstractAtomic extends AbstractTemporalLogic<List<Doubl
         this.nonTemporal = true;
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * @param signalSize the length of the signal greater than this.sigIndex
-     */
-    protected Set<String> getAllAPs(int signalSize) {
-        if (this.allAPs == null) {
-            List<Set<Character>> APList = new ArrayList<>(signalSize);
-            for (int i = 0; i < signalSize; i++) {
-                APList.add(constructAllAPs(i));
-            }
-
-            this.allAPs = cartesianProductCharacters(APList);
-        }
-        return allAPs;
-    }
-
     public RoSI getRoSISingle(Word<List<Double>> signal) {
         List<Double> currentValue;
 
@@ -145,40 +128,6 @@ abstract public class STLAbstractAtomic extends AbstractTemporalLogic<List<Doubl
     }
 
     /**
-     * @param signalSize the length of the signal
-     */
-    protected void constructAtomicStrings(int signalSize) {
-        if (this.satisfyingAtomicPropositions != null) {
-            return;
-        }
-
-        List<Set<Character>> APList = new ArrayList<>(signalSize);
-        for (int i = 0; i < signalSize; i++) {
-            if (i == sigIndex) {
-                switch (op) {
-                    case LE:
-                        APList.add(constructSmallerOrEqualAPs(i, comparator));
-                        break;
-                    case EQ:
-                        APList.add(constructEqAPs(i, comparator));
-                        break;
-                    case GT:
-                        APList.add(constructLargerAPs(i, comparator));
-                        break;
-                    case NE:
-                        Set<Character> newAPs = constructAllAPs(i);
-                        newAPs.removeAll(constructEqAPs(i, comparator));
-                        APList.add(newAPs);
-                }
-            } else {
-                APList.add(constructAllAPs(i));
-            }
-        }
-
-        this.satisfyingAtomicPropositions = cartesianProductCharacters(APList);
-    }
-
-    /**
      * {@inheritDoc}
      */
     @Override
@@ -219,42 +168,6 @@ abstract public class STLAbstractAtomic extends AbstractTemporalLogic<List<Doubl
             return "false";
         }
     }
-
-    /**
-     * Constructs a set of characters representing atomic propositions
-     * whose values are smaller than or equal to the given threshold for the specified signal index.
-     * This is used for the non-strict comparison {@literal <=} ({@link Operation#LE}).
-     *
-     * @param index The index of the signal.
-     * @return A set of characters representing the atomic propositions.
-     */
-    abstract protected Set<Character> constructSmallerOrEqualAPs(int index, double threshold);
-
-    /**
-     * Constructs a set of characters representing atomic propositions
-     * that are greater than the given threshold for the specified signal index.
-     *
-     * @param index The index of the signal.
-     * @return A set of characters representing the atomic propositions.
-     */
-    abstract protected Set<Character> constructLargerAPs(int index, double threshold);
-
-    /**
-     * Constructs a set of characters representing atomic propositions
-     * that are equal to the given threshold for the specified signal index.
-     *
-     * @param index The index of the signal.
-     * @return A set of characters representing the atomic propositions.
-     */
-    abstract protected Set<Character> constructEqAPs(int index, double threshold);
-
-    /**
-     * Construct the characters that represent the abstract values of the signal.
-     *
-     * @param index The index of the signal
-     *
-     */
-    abstract protected Set<Character> constructAllAPs(int index);
 
     /**
      * Take the cartesian product of a list of sets of characters and return a set of strings by concatenating the characters.

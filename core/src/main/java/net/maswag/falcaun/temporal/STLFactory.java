@@ -9,6 +9,7 @@ import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
+import net.maswag.falcaun.abstraction.InputMapper;
 import net.maswag.falcaun.abstraction.OutputMapper;
 import net.maswag.falcaun.temporal.TemporalLogic.STLCost;
 import net.maswag.falcaun.temporal.parser.STLLexer;
@@ -36,12 +37,13 @@ public class STLFactory {
      * <p>parse an STL formula using mappers</p>
      *
      * @param stlFormula   a {@link java.lang.String} object.
+     * @param inputMapper  the numerical input mapper.
      * @param outputMapper a {@link java.util.List} object.
      * @param largest      a {@link java.util.List} object.
      * @return a {@link TemporalLogic.STLCost} object.
      */
     public TemporalLogic.STLCost parse(String stlFormula,
-                                       List<Map<Character, Double>> inputMapper,
+                                       InputMapper inputMapper,
                                        List<Map<Character, Double>> outputMapper,
                                        List<Character> largest) {
         STLVisitor<TemporalLogic.STLCost> visitor = new STLVisitorImpl(inputMapper, outputMapper, largest);
@@ -52,12 +54,12 @@ public class STLFactory {
      * <p>parse an STL formula using an output mapper object</p>
      *
      * @param stlFormula   a {@link java.lang.String} object.
-     * @param inputMapper  a {@link java.util.List} object.
+     * @param inputMapper  the numerical input mapper.
      * @param outputMapper a {@link net.maswag.falcaun.abstraction.OutputMapper} object.
      * @return a {@link TemporalLogic.STLCost} object.
      */
     public TemporalLogic.STLCost parse(String stlFormula,
-                                       List<Map<Character, Double>> inputMapper,
+                                       InputMapper inputMapper,
                                        OutputMapper outputMapper) {
         return this.parse(stlFormula, inputMapper, outputMapper.getOutputMapper(), outputMapper.getLargest());
     }

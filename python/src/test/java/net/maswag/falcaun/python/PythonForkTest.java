@@ -1,5 +1,7 @@
 package net.maswag.falcaun.python;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import de.learnlib.query.DefaultQuery;
 import jep.SharedInterpreter;
 import net.automatalib.word.Word;
@@ -31,8 +33,7 @@ class PythonForkTest {
      * The delay of each execution in the forkable scripts, in milliseconds.
      */
     private static final double DELAY = 200;
-    private static final List<Map<Character, Double>> INPUT_MAPPER =
-            Collections.singletonList(Map.of('a', 0.0, 'b', 1.0, 'c', 2.0));
+    private static final InputMapper INPUT_MAPPER = new ScalarInputMapper(0.0, 1.0, 2.0);
     private static final List<Map<Character, Double>> OUTPUT_MAPPER =
             Collections.singletonList(Map.of('a', 1.5, 'b', 3.5));
     private static final List<Character> LARGEST = Collections.singletonList('c');

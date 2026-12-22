@@ -1,6 +1,8 @@
 package net.maswag.falcaun.verification;
 
 import net.automatalib.word.Word;
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.maswag.falcaun.CountingNumericSUL;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
 import net.maswag.falcaun.signal.IOSignal;
@@ -24,8 +26,7 @@ class VerificationOutcomeTest {
     /**
      * Abstract input "a", "b", and "c" are mapped to 0.0, 1.0, and 2.0, respectively.
      */
-    private static final List<Map<Character, Double>> INPUT_MAPPER =
-            Collections.singletonList(Map.of('a', 0.0, 'b', 1.0, 'c', 2.0));
+    private static final InputMapper INPUT_MAPPER = new ScalarInputMapper(0.0, 1.0, 2.0);
     private static final List<Map<Character, Double>> OUTPUT_MAPPER =
             Collections.singletonList(Map.of('a', 3.0, 'b', 100.0));
     private static final List<Character> LARGEST = Collections.singletonList('c');

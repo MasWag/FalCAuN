@@ -5,6 +5,8 @@ import net.automatalib.alphabet.Alphabet;
 import net.automatalib.alphabet.impl.Alphabets;
 import net.automatalib.automaton.fsa.impl.CompactDFA;
 import net.automatalib.util.automaton.builder.AutomatonBuilders;
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import net.maswag.falcaun.NumericSUL;
 import net.maswag.falcaun.abstraction.NumericSULMapper;
 import net.maswag.falcaun.oracle.DFAAdmissibleLanguage;
@@ -123,7 +125,7 @@ public class PickAndPlace {
      * Searches for a sequence of the available instructions placing two objects.
      */
     static VerificationResult<List<Double>> verify() throws Exception {
-        final List<Map<Character, Double>> inputMapper = List.of(INSTRUCTIONS);
+        final InputMapper inputMapper = new ScalarInputMapper(INSTRUCTIONS);
         final List<Map<Character, Double>> outputMapper = List.of(Map.of('0', 0.5, '1', 1.5));
         final List<Character> largest = List.of('2');
         final NumericSULMapper mapper = new NumericSULMapper(inputMapper, largest, outputMapper, new SimpleSignalMapper());

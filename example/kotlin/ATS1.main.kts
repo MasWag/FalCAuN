@@ -50,9 +50,9 @@ import kotlin.streams.toList
 // The following suppresses the debug log
 
 // Define the input and output mappers
-val throttleValues = listOf(0.0, 100.0)
-val brakeValues = listOf(0.0, 325.0)
-val inputMapper = InputMapperReader.make(listOf(throttleValues, brakeValues))
+val throttleMapper = ScalarInputMapper(0.0, 100.0)
+val brakeMapper = ScalarInputMapper(0.0, 325.0)
+val inputMapper = ProductInputMapper(listOf(throttleMapper, brakeMapper))
 val velocityValues = listOf(20.0, 40.0, 60.0, 80.0, 100.0, 120.0, null)
 val accelerationValues = listOf(null)
 val gearValues = listOf(null)

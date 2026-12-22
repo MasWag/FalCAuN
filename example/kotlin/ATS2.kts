@@ -22,9 +22,9 @@ import net.maswag.falcaun.verification.*
 import kotlin.streams.toList
 
 // Define the input and output mappers
-val throttleValues = listOf(0.0, 100.0)
-val brakeValues = listOf(0.0, 325.0)
-val inputMapper = InputMapperReader.make(listOf(throttleValues, brakeValues))
+val throttleMapper = ScalarInputMapper(0.0, 100.0)
+val brakeMapper = ScalarInputMapper(0.0, 325.0)
+val inputMapper = ProductInputMapper(listOf(throttleMapper, brakeMapper))
 val velocityValues = listOf(20.0, 22.5, 25.0, 27.5, 30.0, null)
 val accelerationValues = listOf(null)
 val gearValues = listOf(2.0, 3.0, null)

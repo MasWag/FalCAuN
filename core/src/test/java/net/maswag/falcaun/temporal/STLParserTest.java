@@ -1,5 +1,7 @@
 package net.maswag.falcaun.temporal;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ProductInputMapper;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
@@ -146,7 +148,7 @@ class STLParserTest {
 
             Map<Character, Double> gearMap = new HashMap<>();
 
-            List<Map<Character, Double>> inputMapper = Collections.emptyList();
+            InputMapper inputMapper = new ProductInputMapper(List.of());
             List<Map<Character, Double>> outputMapper = Arrays.asList(velocityMap, rotationMap, gearMap);
             List<Character> largest = Arrays.asList('c', 'd', 'a');
 

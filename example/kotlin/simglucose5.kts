@@ -20,8 +20,7 @@ surpressesLog()
 
 // Define the input and output mappers
 val ignoreValues = listOf(null)
-val mealSizeValues = listOf(0.0, 50.0)
-val inputMapper = InputMapperReader.make(listOf(mealSizeValues))
+val inputMapper = ScalarInputMapper(0.0, 50.0)
 // The 10th-percentile and 90th-percentile thresholds
 val tenthBg = 66.2
 val ninetiethBg = 189.2

@@ -2,6 +2,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import net.automatalib.modelchecker.ltsmin.AbstractLTSmin
 import net.automatalib.modelchecker.ltsmin.LTSminVersion
+import net.maswag.falcaun.abstraction.InputMapper
 import net.maswag.falcaun.abstraction.OutputMapperReader
 import net.maswag.falcaun.oracle.EQSearchProblem
 import net.maswag.falcaun.oracle.EQSteadyStateGeneticAlgorithm
@@ -44,7 +45,7 @@ fun surpressesLog() {
  */
 fun parseStlList(
     stlList: List<String>,
-    inputMapper: List<Map<Char, Double>>,
+    inputMapper: InputMapper,
     outputMapperReader: OutputMapperReader,
 ): List<TemporalLogic.STLCost> {
     val stlFactory = STLFactory()

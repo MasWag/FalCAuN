@@ -22,7 +22,8 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (import '(net.maswag.falcaun.abstraction
-          InputMapperReader
+          ProductInputMapper
+          ScalarInputMapper
           NumericSULMapper
           OutputMapperReader))
 (import '(net.maswag.falcaun.oracle
@@ -43,9 +44,8 @@
 
 ;; Define the input and output mappers
 (def input-mapper
-  (let [throttle-values [0.0 50.0 100.0]
-        brake-values    [0.0 325.0]]
-    (InputMapperReader/make [throttle-values brake-values])))
+  (ProductInputMapper. [(ScalarInputMapper. [0.0 50.0 100.0])
+                        (ScalarInputMapper. [0.0 325.0])]))
 
 ;; Output mapping: ignore velocity/acceleration for discretization, keep gear, and add pseudo-signals
 (def output-mapper-reader

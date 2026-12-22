@@ -16,13 +16,13 @@ import static net.maswag.falcaun.temporal.STLOutputAtomic.Operation;
 
 class NumericSULMapperOutputTest {
     private NumericSULMapper mapper;
-    private List<Map<Character, Double>> inputMapper;
+    private InputMapper inputMapper;
     private List<Map<Character, Double>> outputMapper;
     private List<Character> largest;
 
     @BeforeEach
     void setUp() {
-        inputMapper = List.of(Map.of('a', 1.0, 'b', 2.0));
+        inputMapper = new ScalarInputMapper(1.0, 2.0);
         outputMapper = List.of(Map.of('a', 1.0, 'b', 2.0));
         largest = List.of('c');
         

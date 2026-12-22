@@ -3,6 +3,7 @@ package net.maswag.falcaun.temporal;
 import lombok.AllArgsConstructor;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.maswag.falcaun.abstraction.InputMapper;
 import net.maswag.falcaun.temporal.TemporalAnd.LTLAnd;
 import net.maswag.falcaun.temporal.TemporalEventually.LTLEventually;
 import net.maswag.falcaun.temporal.TemporalGlobally.LTLGlobally;
@@ -31,7 +32,7 @@ import java.util.Optional;
 @NoArgsConstructor
 @AllArgsConstructor
 public class LTLVisitorImpl extends LTLBaseVisitor<TemporalLogic.LTLFormula> {
-    private List<Map<Character, Double>> inputMapper;
+    private InputMapper inputMapper;
     private List<Map<Character, Double>> outputMapper;
     private List<Character> largest;
 

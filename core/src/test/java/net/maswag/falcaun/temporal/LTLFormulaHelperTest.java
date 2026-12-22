@@ -1,5 +1,7 @@
 package net.maswag.falcaun.temporal;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ProductInputMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import net.maswag.falcaun.temporal.TemporalLogic.LTLFormula;
@@ -10,7 +12,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LTLFormulaHelperTest {
-    private List<Map<Character, Double>> inputMapper;
+    private InputMapper inputMapper;
     private List<Map<Character, Double>> outputMapper;
     private List<Character> largest;
     private STLFactory stlFactory;
@@ -30,7 +32,7 @@ class LTLFormulaHelperTest {
         gearMap.put('a', 2.0);
         gearMap.put('b', 3.0);
         
-        inputMapper = Collections.emptyList();
+        inputMapper = new ProductInputMapper(List.of());
         outputMapper = Arrays.asList(velocityMap, rotationMap, gearMap);
         largest = Arrays.asList('c', 'c', 'c');
         stlFactory = new STLFactory();

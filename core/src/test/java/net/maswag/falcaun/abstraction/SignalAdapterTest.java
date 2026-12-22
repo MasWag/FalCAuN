@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import net.maswag.falcaun.signal.IOSignalPiece;
 
 import java.util.*;
-import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,10 +24,8 @@ class SignalAdapterTest {
     @BeforeEach
     void setUp() {
         // Create InputMapper
-        List<List<Double>> inputData = new ArrayList<>();
-        inputData.add(Arrays.asList(10.0, 20.0));
-        inputData.add(Arrays.asList(-5.0, 0.0, 5.0));
-        inputMapper = InputMapper.make(inputData);
+        inputMapper = new ProductInputMapper(List.of(
+                new ScalarInputMapper(10.0, 20.0), new ScalarInputMapper(-5.0, 0.0, 5.0)));
         
         // Create OutputMapper
         List<List<Double>> outputData = new ArrayList<>();
@@ -208,7 +205,7 @@ class SignalAdapterTest {
     @Test
     void testWithEmptyMappers() {
         // Test with empty InputMapper
-        InputMapper emptyInputMapper = InputMapper.make(new ArrayList<>());
+        InputMapper emptyInputMapper = new ProductInputMapper(List.of());
         SignalAdapter emptyInputAdapter = new SignalAdapter(emptyInputMapper, outputMapper);
         
         // Test mapInput with empty InputMapper

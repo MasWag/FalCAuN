@@ -1,5 +1,7 @@
 package net.maswag.falcaun.python;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import de.learnlib.exception.SULException;
 import de.learnlib.query.DefaultQuery;
 import net.automatalib.word.Word;
@@ -31,8 +33,7 @@ class PythonTerminationTest {
     private static final String DISCRETE = "./src/test/resources/terminating_numeric_sul.py";
     private static final String CONTINUOUS = "./src/test/resources/terminating_continuous_sul.py";
     private static final String WITHOUT_TERMINATION = "./src/test/resources/test_numeric_sul_with_exec.py";
-    private static final List<Map<Character, Double>> INPUT_MAPPER =
-            Collections.singletonList(Map.of('a', 0.0, 'b', 1.0, 'c', 2.0, 'e', -1.0));
+    private static final InputMapper INPUT_MAPPER = new ScalarInputMapper(Map.of('a', 0.0, 'b', 1.0, 'c', 2.0, 'e', -1.0));
     private static final List<Map<Character, Double>> OUTPUT_MAPPER =
             Collections.singletonList(Map.of('a', 0.75, 'b', 2.25));
     private static final List<Character> LARGEST = Collections.singletonList('c');

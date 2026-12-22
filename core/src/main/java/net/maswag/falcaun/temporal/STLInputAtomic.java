@@ -4,10 +4,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Set;
 
+import net.maswag.falcaun.abstraction.InputMapper;
 import net.maswag.falcaun.signal.IOSignal;
 
 /**
@@ -26,15 +25,13 @@ import net.maswag.falcaun.signal.IOSignal;
  * When the 0-th input mapper is {@literal {a: 1.0, b: 2.0, c: 3.0}},
  * <ul>
  * <li> Given {@literal input(0) <= 1.0}, the satisfying 0-th alphabets are {@literal {'a'}}.
- * <li> Given {@literal input(0) == 1.5}, {@code getAllAPs()} raises a {@link RuntimeException}.
+ * <li> Given {@literal input(0) == 1.5}, {@code toAbstractString()} raises a {@link RuntimeException}.
  * </ul>
  * 
  * @author Masaki Waga {@literal <masakiwaga@gmail.com>}
  */
 public class STLInputAtomic extends STLAbstractAtomic {
-    private final List<List<Character>> abstractInputs = new ArrayList<>();
-    private final List<List<Double>> concreteInputs = new ArrayList<>();
-    private List<Map<Character, Double>> inputMapper;
+    private InputMapper inputMapper;
 
     /**
      * <p>Constructor for STLInputAtomic.</p>
@@ -54,94 +51,30 @@ public class STLInputAtomic extends STLAbstractAtomic {
      */
     @Override
     public Set<String> getAllAPs() {
-        return super.getAllAPs(abstractInputs.size());
+        if (inputMapper == null) {
+            return Collections.emptySet();
+        }
+        if (allAPs == null) {
+            allAPs = new HashSet<>(inputMapper.constructAbstractAlphabet());
+        }
+        return allAPs;
     }
 
-    /**
-     * Constructs {@link #satisfyingAtomicPropositions} if not initialized.
-     */
     @Override
     public void constructSatisfyingAtomicPropositions() {
         super.constructSatisfyingAtomicPropositions();
-        constructAtomicStrings(abstractInputs.size());
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected Set<Character> constructSmallerOrEqualAPs(int index, double threshold) {
-        //Each element of concreteValues must be sorted in ascending order.
-        var concreteValues = concreteInputs;
-        var abstractValues = abstractInputs;
-
-        int bsResult = Collections.binarySearch(concreteValues.get(index), threshold);
-        int thresholdIndex = (bsResult >= 0) ? bsResult : (~bsResult - 1);
-        Set<Character> resultAPs = new HashSet<>(abstractValues.get(index).subList(0, thresholdIndex + 1));
-
-        return resultAPs;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected Set<Character> constructLargerAPs(int index, double threshold) {
-        var concreteValues = concreteInputs;
-        var abstractValues = abstractInputs;
-
-        int bsResult = Collections.binarySearch(concreteValues.get(index), threshold);
-        int thresholdIndex = (bsResult >= 0) ? (bsResult + 1) : (~bsResult);
-        Set<Character> resultAPs = new HashSet<>(abstractValues.get(index).subList(thresholdIndex, abstractValues.get(index).size()));
-
-        return resultAPs;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected Set<Character> constructEqAPs(int index, double threshold) {
-        var concreteValues = concreteInputs;
-        var abstractValues = abstractInputs;
-
-        int bsResult = Collections.binarySearch(concreteValues.get(index), threshold);
-        if (bsResult < 0) {
-            var errMsg = String.format("%d-th input signal equal to %f does not exist.", index, threshold);
-            throw new NoSuchElementException(errMsg);
+        if (satisfyingAtomicPropositions == null) {
+            satisfyingAtomicPropositions = inputMapper.getSatisfyingInputs(sigIndex, op, comparator);
         }
-        return Set.of(abstractValues.get(index).get(bsResult));
     }
 
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected Set<Character> constructAllAPs(int index) {
-        var abstractValues = abstractInputs;
-        return new HashSet<>(abstractValues.get(index));
-    }
-
-    private void setInputMaps() {
-        STLAbstractAtomic.decomposeMapList(inputMapper, abstractInputs, concreteInputs);
+    void setInputMapper(InputMapper inputMapper) {
+        this.inputMapper = inputMapper;
+        allAPs = null;
+        satisfyingAtomicPropositions = null;
         initialized = true;
     }
 
-    /**
-     * Gives the input mapper for the atomic formula.
-     * It is required to construct the atomic propositions.
-     * 
-     * @param inputMapper The input mapper to set
-     */
-    void setInputMapper(List<Map<Character, Double>> inputMapper) {
-        this.inputMapper = inputMapper;
-        setInputMaps();
-    }
-
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public RoSI getRoSI(IOSignal<List<Double>> signal) {
         return getRoSISingle(signal.getInputSignal());

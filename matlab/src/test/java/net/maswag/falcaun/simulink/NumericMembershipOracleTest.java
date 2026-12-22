@@ -1,5 +1,8 @@
 package net.maswag.falcaun.simulink;
 
+import net.maswag.falcaun.abstraction.InputMapper;
+import net.maswag.falcaun.abstraction.ProductInputMapper;
+import net.maswag.falcaun.abstraction.ScalarInputMapper;
 import com.mathworks.engine.EngineException;
 import de.learnlib.mapper.MappedSUL;
 import de.learnlib.oracle.MembershipOracle;
@@ -50,18 +53,13 @@ class NumericMembershipOracleTest {
         properties = new ArrayList<>(Collections.singletonList("[] (output == \"a00\")"));
 
         // Construct the mapper
-        List<Map<Character, Double>> inputMapper;
+        InputMapper inputMapper;
         List<Map<Character, Double>> outputMapper;
         List<Character> largest;
 
         {
-            Map<Character, Double> mapper1 = new HashMap<>();
-            mapper1.put('a', 00.0);
-            mapper1.put('b', 80.0);
-            Map<Character, Double> mapper2 = new HashMap<>();
-            mapper2.put('a', 0.0);
-            mapper2.put('b', 9000.0);
-            inputMapper = new ArrayList<>(Arrays.asList(mapper1, mapper2));
+            inputMapper = new ProductInputMapper(List.of(
+                    new ScalarInputMapper(0.0, 80.0), new ScalarInputMapper(0.0, 9000.0)));
         }
         {
             Map<Character, Double> mapper1 = new HashMap<>();
