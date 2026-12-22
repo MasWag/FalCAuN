@@ -230,6 +230,22 @@ Finally, don't forget to terminate the MATLAB engine.
 sul.close()
 ```
 
+## Categorical inputs
+
+For commands such as stop, start, and reset, use `OneHotInputMapper` to give each
+command its own coordinate. The scale sets the distance between any two distinct
+commands under the infinity norm.
+
+```kotlin
+val command = OneHotInputMapper(3, 100.0)
+val mixed = ProductInputMapper(listOf(command, ScalarInputMapper(-1.0, 1.0)))
+```
+
+The second command, `command.mapInput("b")`, gives `[0.0, 100.0, 0.0]`.
+Adding a numerical signal gives six letters and four coordinates.
+For example, `mixed.mapInput("bb")` gives `[0.0, 100.0, 0.0, 1.0]`.
+The STL predicate `input(1) == 100.0` selects both `ba` and `bb`.
+
 References
 ----------
 
