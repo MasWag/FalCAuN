@@ -317,30 +317,6 @@ You can also install this script as follows.
 sudo install falcaun /usr/local/bin
 ```
 
-### Numerical input mapping
-
-An `InputMapper` maps each abstract input letter to a vector of numerical values.
-Use a `ScalarInputMapper` for one signal and a `ProductInputMapper` for simultaneous signals.
-
-```java
-InputMapper mapper = new ProductInputMapper(List.of(
-    new ScalarInputMapper(0.0, 1.0),
-    new ScalarInputMapper(10.0, 20.0, 30.0)
-));
-```
-
-Here `mapper.mapInput("bc")` returns `[1.0, 30.0]`. Pass the mapper directly to
-`SignalAdapter`, `NumericSULMapper`, or `STLFactory.parse`. Code that previously
-built a list of character maps can pass each map to a scalar constructor,
-for example `new ScalarInputMapper(Map.of('x', 0.0, 'z', 1.0))`.
-
-Products concatenate letters and vectors in component order. Nesting
-`new ProductInputMapper(List.of(mapper, new ScalarInputMapper(-1.0, 1.0)))`
-adds a third signal. Use `getDimension()` to count numerical signals.
-Each scalar needs at least one value. An empty product represents no inputs.
-The CLI still reads one whitespace-separated row per signal and skips `inf`
-placeholders. Each row must contain at least one numerical value.
-
 ### Usage of the CLI interface
 
 #### Synopsis
