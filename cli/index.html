@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -46,7 +46,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -886,7 +886,9 @@ model <br />
 <h2 id="file-format-of-the-mapper">File format of the mapper</h2>
 <p>Both input and output mappers are specified by TSV files.</p>
 <h3 id="input-mapper">Input mapper</h3>
-<p>Input mapper specifies the possible input values of each signal (e.g., brake and throttle). Each signal can take a different number of inputs i.e., N0 and N1 can be different.</p>
+<p>Each row lists the possible numerical values of one input signal, such as throttle or brake.
+Rows may have different lengths. Each row needs at least one numerical value.
+The reader skips <code>inf</code> placeholders and assigns letters starting at <code>a</code> in each row.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>&lt;value 1 of signal(0)&gt;  &lt;value 2 of signal(0)&gt;  ... &lt;value N0 of signal(0)&gt;
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>&lt;value 1 of signal(1)&gt;  &lt;value 2 of signal(1)&gt;  ... &lt;value N1 of signal(1)&gt;
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>...                     
@@ -899,6 +901,7 @@ model <br />
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>10  40
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>0   50  100
 </span></code></pre></div>
+<p>The product has six letters. For example, <code>bc</code> maps to <code>[40, 100]</code>.</p>
 <h3 id="output-mapper">Output mapper</h3>
 <p>Output mapper specifies how we map the real-valued signal to an atomic proposition. Precisely, we split the vector space R^n by grids. Each grid is one atomic proposition. Since the maximum upper bound is the positive infinity, the last cell for each signal must be <code>inf</code>.</p>
 <p><div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>&lt;upper bound of signal(0) for AP0-1&gt;    &lt;upper bound of signal(0) for AP0-2&gt;    ... &lt;upper bound of signal(0) for AP0-N0&gt;
