@@ -51,6 +51,12 @@ jobs:
       - run: MATLAB_HOME=/tmp/matlab_root mvn clean
       - run: MATLAB_HOME=/tmp/matlab_root mvn install -DskipTests=True
       - run:
+          name: Check the FalCAuN CLI and discover the Simulink test without a license
+          command: |
+            export MATLAB_HOME=/tmp/matlab_root
+            ./falcaun --help
+            FALCAUN_HOME="$PWD" docker/smoke-test-matlab.sh --dry-run
+      - run:
           name: Check Clojure examples with and without MATLAB
           command: |
             cd example/clojure

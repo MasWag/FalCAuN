@@ -156,9 +156,9 @@ class SimulinkModelTest {
         }
 
         @Test
+        @Tag("simulink-pass-through")
         void setInterpolationMethod() throws ExecutionException, InterruptedException {
-            // We test that the system behaves differently when we use different interpolation methods
-            // We use the same input signal for both cases
+            // Use the same input for three consecutive simulations on one engine.
             List<List<Double>> input = Arrays.asList(
                     List.of(100.0),
                     List.of(0.0));
@@ -172,10 +172,10 @@ class SimulinkModelTest {
             ValueWithTime<List<Double>> resultConstant = mdl.execute(Word.fromList(input));
             mdl.reset();
 
-            // We test that the two results are different
-            // Assertions.assertNotEquals(resultLinear.getValues(), resultConstant.getValues());
+            Assertions.assertFalse(resultLinear.getValues().isEmpty());
+            Assertions.assertFalse(resultConstant.getValues().isEmpty());
 
-            // We test that this difference is not due to the non-deterministic nature of the simulation
+            // Switching back to linear interpolation must reproduce the original trace.
             mdl.setInterpolationMethod(SimulinkModel.InterpolationMethod.LINEAR);
             ValueWithTime<List<Double>> resultLinear2 = mdl.execute(Word.fromList(input));
             mdl.reset();
