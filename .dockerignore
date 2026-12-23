@@ -1,26 +1,24 @@
-# Allow only the source inputs needed by the FalCAuN Dockerfiles.
+# Start from an empty build context. Do not include local builds, credentials,
+# submodules, MATLAB models, or checkpoints even in intermediate layers.
 **
 !LICENSE
 !pom.xml
 !matlab/pom.xml
 !core/pom.xml
-!core/src/**
+!core/src/**/*.java
+!core/src/main/antlr4/*.g4
+!core/src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker
+!core/src/test/resources/sigMap.txt
+!core/src/test/java/net/maswag/falcaun/oracle/dotTestFiles/*.dot
+!core/src/test/java/net/maswag/falcaun/oracle/dotTestFiles/*.inputs
+!core/src/test/java/net/maswag/falcaun/oracle/dotTestFiles/*.outputs
 !examples/pom.xml
-!examples/src/**
+!examples/src/**/*.java
 !python/pom.xml
-!python/src/**
+!python/src/**/*.java
+!python/src/test/resources/*.py
 !example/kotlin/*.kt
 !example/kotlin/*.kts
 !example/clojure/*.clj
 !example/clojure/*.py
 !docker/*.sh
-**/.git
-**/.env*
-**/.venv
-**/__pycache__
-**/target
-**/*.jar
-**/*.slx
-**/*.mdl
-**/*.pem
-**/*.key

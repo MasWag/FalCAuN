@@ -3,8 +3,14 @@
 set -eu
 test "$(id -u)" -ne 0
 test -x "$PYTHONEXECUTABLE"
-etf2lts-mc --version
-ltsmin-convert --version
+
+# LTSmin 3.1.0 exits with 255 even when it prints the correct version.
+for tool in etf2lts-mc ltsmin-convert; do
+    if ! "$tool" --version 2>&1 | grep -qx 'v3\.1\.0'; then
+        echo "Expected LTSmin v3.1.0 from $tool" >&2
+        exit 1
+    fi
+done
 
 cd "$FALCAUN_HOME"
 mvn -B -ntp --projects core,python -Dtest=SGAMapperTest,PythonSULTest test

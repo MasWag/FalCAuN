@@ -15,6 +15,8 @@ Installation
 
 FalCAuN is implemented in Java. We suppose FalCAuN works on many UNIX-like operating systems. We tested FalCAuN on macOS 14.4.1 Sonoma, Ubuntu 22.04, and Arch Linux.
 
+To run the Java, Kotlin, Clojure and Python examples in a Linux container without MATLAB, see the [Docker instructions](docker/README.md).
+
 ### Requirements
 
 The requirements for the core module of FalCAuN are as follows.
