@@ -1,0 +1,26 @@
+# Allow only the source inputs needed by the FalCAuN Dockerfiles.
+**
+!LICENSE
+!pom.xml
+!matlab/pom.xml
+!core/pom.xml
+!core/src/**
+!examples/pom.xml
+!examples/src/**
+!python/pom.xml
+!python/src/**
+!example/kotlin/*.kt
+!example/kotlin/*.kts
+!example/clojure/*.clj
+!example/clojure/*.py
+!docker/*.sh
+**/.git
+**/.env*
+**/.venv
+**/__pycache__
+**/target
+**/*.jar
+**/*.slx
+**/*.mdl
+**/*.pem
+**/*.key

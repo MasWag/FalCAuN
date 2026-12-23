@@ -1,76 +1,35 @@
-ARG MATLAB_RELEASE="R2024b"
-FROM mathworks/matlab:${MATLAB_RELEASE}
-LABEL maintainer="Masaki Waga <masakiwaga@gmail.com>"
+FROM ubuntu:26.04
 
-ARG MATLAB_RELEASE
-ARG MATLAB_PRODUCT_LIST="MATLAB Simulink"
-ARG MATLAB_INSTALL_LOCATION="/opt/matlab/${MATLAB_RELEASE}"
+ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+    KOTLIN_HOME=/opt/kotlinc \
+    VIRTUAL_ENV=/opt/venv
+ENV PATH="${VIRTUAL_ENV}/bin:${JAVA_HOME}/bin:${KOTLIN_HOME}/bin:/opt/kscript/bin:${PATH}"
 
-USER root
-# Install the dependencies
-RUN export DEBIAN_FRONTEND=noninteractive \
-    && apt update \
-    && apt-get install --no-install-recommends --yes \
-    wget \
-    ca-certificates \
-    curl \
-    git \
-    build-essential \
-    python3 \
-    python3-dev \
-    zip \
-    && apt-get clean \
-    && apt-get autoremove \
-    && rm -rf /var/lib/apt/lists/*
+COPY docker/install-tools.sh /usr/local/bin/
+RUN install-tools.sh && useradd --create-home --shell /bin/bash falcaun \
+    && install -d -o falcaun -g falcaun /opt/falcaun /workspace
 
+ENV FALCAUN_HOME=/opt/falcaun \
+    PYTHONEXECUTABLE=${VIRTUAL_ENV}/bin/python \
+    JEP_JAVA_LIBRARY_PATH=${VIRTUAL_ENV}/jep \
+    LD_LIBRARY_PATH=${VIRTUAL_ENV}/jep \
+    HOME=/home/falcaun
+COPY docker/install-falcaun.sh /usr/local/bin/
+COPY docker/smoke-test.sh /usr/local/bin/smoke-test
 
-USER matlab
-WORKDIR /home/matlab
+USER falcaun
+WORKDIR ${FALCAUN_HOME}
+COPY --chown=falcaun:falcaun LICENSE pom.xml ./
+# Maven reads every module descriptor even when the reactor omits MATLAB.
+COPY --chown=falcaun:falcaun matlab/pom.xml matlab/
+COPY --chown=falcaun:falcaun core/ core/
+COPY --chown=falcaun:falcaun examples/ examples/
+COPY --chown=falcaun:falcaun python/ python/
+RUN install-falcaun.sh core,examples,python
 
-# Install Simulink
-RUN wget -q https://www.mathworks.com/mpm/glnxa64/mpm \
-    && chmod +x mpm \
-    && sudo HOME=${HOME} ./mpm install \
-    --release=${MATLAB_RELEASE} \
-    --destination=${MATLAB_INSTALL_LOCATION} \
-    --products ${MATLAB_PRODUCT_LIST} \
-    || (echo "MPM Installation Failure. See below for more information:" && cat /tmp/mathworks_root.log && false) \
-    && sudo rm -rf mpm /tmp/mathworks_root.log \
-    && sudo ln -s ${MATLAB_INSTALL_LOCATION}/bin/matlab /usr/bin/matlab
-
-# We need to use bash rather than sh
-SHELL ["/bin/bash", "-c"]
-
-# Install Java, Kotlin, and kscript with sdkman
-RUN curl -s "https://get.sdkman.io?ci=true" | bash \
-    && source ~/.sdkman/bin/sdkman-init.sh \
-    # MATLAB R2024b on Linux supports only OpenJDK 21.0.2+13 and earlier, which sdkman no longer lists
-    && wget -q https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.2%2B13/OpenJDK21U-jdk_x64_linux_hotspot_21.0.2_13.tar.gz \
-    && mkdir -p ~/jdk && tar xzf OpenJDK21U-jdk_x64_linux_hotspot_21.0.2_13.tar.gz -C ~/jdk \
-    && rm OpenJDK21U-jdk_x64_linux_hotspot_21.0.2_13.tar.gz \
-    && sdk install java 21.0.2-tem ~/jdk/jdk-21.0.2+13 \
-    && sdk default java 21.0.2-tem \
-    && sdk install kotlin 1.9.24 \
-    && sdk install kscript \
-    && sdk install maven
-
-# Install LTSMin 3.1.0
-RUN wget https://github.com/Meijuh/ltsmin/releases/download/v3.1.0/ltsmin-v3.1.0-linux.tgz \
-    && tar xvf ltsmin-v3.1.0-linux.tgz \
-    && sudo cp -r v3.1.0/* /usr
-
-# Install Python and Jep
-RUN source ~/.sdkman/bin/sdkman-init.sh \
-    && pip install --no-cache-dir --upgrade setuptools wheel \
-    && pip install --no-cache-dir --no-build-isolation jep \
-    && pip show jep
-
-# Install FalCAuN
-ENV MATLAB_HOME="/opt/matlab/${MATLAB_RELEASE}"
-RUN git clone https://github.com/MasWag/FalCAuN.git /home/matlab/FalCAuN
-WORKDIR /home/matlab/FalCAuN
-RUN source ~/.sdkman/bin/sdkman-init.sh \
-    && mvn clean \
-    && mvn install
-
-RUN echo 'source ~/.sdkman/bin/sdkman-init.sh' >> ~/.bashrc
+COPY --chown=falcaun:falcaun example/kotlin/Common.kt example/kotlin/mealy-nox.main.kts example/kotlin/bouncing_ball.main.kts example/kotlin/
+COPY --chown=falcaun:falcaun example/clojure/project.clj example/clojure/common.clj example/clojure/mealy-python.clj example/clojure/abstract_sul.py example/clojure/mealy_python.py example/clojure/
+WORKDIR /workspace
+# Populate the runtime user's Maven, kscript and Leiningen caches.
+RUN smoke-test
+CMD ["/bin/bash"]

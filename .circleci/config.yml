@@ -77,3 +77,20 @@ jobs:
           key: FalCAuN-{{ checksum "pom.xml" }}
       - store_test_results:
           path: target/surefire-reports
+  docker:
+    machine:
+      image: ubuntu-2204:2024.01.1
+    steps:
+      - checkout
+      - run:
+          name: Build the MATLAB-free image from this checkout
+          command: docker build --progress=plain -f docker/Dockerfile -t falcaun .
+      - run:
+          name: Exercise FalCAuN without network access
+          command: docker run --rm --network none falcaun smoke-test
+
+workflows:
+  test:
+    jobs:
+      - build
+      - docker
