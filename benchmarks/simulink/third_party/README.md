@@ -46,7 +46,7 @@ They are **not** licensed under FalCAuN's GPLv3 just because this repository ref
 ## Redistribution
 
 Do not bundle the contents of these submodules into FalCAuN release archives, JAR files, or Docker images without first reviewing the redistribution rights for each model.
-The Docker image built from `docker/Dockerfile` intentionally clones FalCAuN **without** submodules.
+The MATLAB-free Docker build excludes the benchmarks from its build context. The legacy `docker/Dockerfile.matlab` clones FalCAuN **without** submodules.
 
 ## Updating a submodule
 
