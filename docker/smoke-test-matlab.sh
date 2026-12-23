@@ -1,17 +1,22 @@
 #!/bin/sh
 # Discover the same test at build time and run it with a license at runtime.
 set -eu
-case "$*" in
-    --dry-run)
+reuse_engine=false
+skipped=0
+case "$#:${1-}" in
+    0:)
+        set -- -o
+        ;;
+    1:--dry-run)
         set -- -Djunit.platform.execution.dryRun.enabled=true
         skipped=1
         ;;
-    '')
+    1:--reuse-engine)
         set -- -o
-        skipped=0
+        reuse_engine=true
         ;;
     *)
-        echo 'Usage: smoke-test-matlab [--dry-run]' >&2
+        echo 'Usage: smoke-test-matlab [--dry-run | --reuse-engine]' >&2
         exit 2
         ;;
 esac
@@ -23,7 +28,7 @@ log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 if ! mvn -B -ntp "$@" test -DskipTests=false -DfailIfNoTests=true \
         -Dgroups=simulink-pass-through -Djava.awt.headless=true \
-        -Dfalcaun.matlab.reuseEngine=false >"$log" 2>&1; then
+        -Dfalcaun.matlab.reuseEngine="$reuse_engine" >"$log" 2>&1; then
     cat "$log" >&2
     exit 1
 fi

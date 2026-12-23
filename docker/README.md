@@ -29,7 +29,7 @@ The image uses Ubuntu 26.04, OpenJDK 21, Maven, Kotlin 1.9.24, kscript 4.2.3, Le
 
 ## FalCAuN with MATLAB and Simulink
 
-Build `falcaun:matlab` locally from this checkout. Use a Linux/amd64 host for the licensed test. This recipe extends the [MathWorks R2026b image](https://hub.docker.com/r/mathworks/matlab) with Simulink, OpenJDK 21 and all four FalCAuN modules. The build downloads dependencies and uses the Engine API in the container's MATLAB installation. It runs the common checks and uses `smoke-test-matlab --dry-run` to verify that JUnit finds the Simulink test. The build does not start MATLAB or require license credentials.
+Build `falcaun:matlab` locally from this checkout. This recipe extends the [MathWorks R2026b image](https://hub.docker.com/r/mathworks/matlab) with Simulink, OpenJDK 21 and all four FalCAuN modules. The build downloads dependencies and uses the Engine API in the container's MATLAB installation. It runs the common checks and uses `smoke-test-matlab --dry-run` to verify that JUnit finds the Simulink test. The build does not start MATLAB or require license credentials.
 
 ```sh
 docker build -f docker/Dockerfile.matlab -t falcaun:matlab .
@@ -37,11 +37,15 @@ docker run --rm --network none falcaun:matlab smoke-test
 docker run --rm --network none falcaun:matlab falcaun --help
 ```
 
-The first check runs the same examples as the MATLAB-free image. The second checks that the command-line tool can load the Java Engine API. The image starts a shell in `/workspace` by default. It runs commands as the `matlab` user without requiring a desktop, VNC or a manually shared MATLAB session.
+The first check runs the same examples as the MATLAB-free image. The second checks that the command-line tool can load the Java Engine API. The image starts a shell in `/workspace` as the `matlab` user by default.
 
 ### Run the licensed check
 
-Supply a license for MATLAB and Simulink at runtime. For a network license, set `MLM_LICENSE_FILE` on the host to the license server address supplied by your administrator. The container needs access to that server.
+Choose one of the following license options. Both run the repository's `pass_through.slx` model with linear, constant, then linear interpolation. The test checks for nonempty output and matching results from the two linear runs. Maven runs offline. Success ends with `FalCAuN MATLAB smoke test passed.`
+
+#### Network license or license file
+
+By default, `smoke-test-matlab` starts a fresh MATLAB Engine from Java. For a network license, set `MLM_LICENSE_FILE` on the host to the license server address supplied by your administrator. The container needs access to that server.
 
 ```sh
 docker run --rm --init --shm-size=512m -e MLM_LICENSE_FILE falcaun:matlab smoke-test-matlab
@@ -55,11 +59,9 @@ docker run --rm --init --shm-size=512m \
   -e MLM_LICENSE_FILE=/licenses/license.lic falcaun:matlab smoke-test-matlab
 ```
 
-The check starts a fresh MATLAB Engine from Java and runs the repository's `pass_through.slx` model with linear, constant, then linear interpolation. It checks that the two linear runs agree. Maven runs offline. Success ends with `FalCAuN MATLAB smoke test passed.`
+#### Individual MathWorks account
 
-### Sign in to MATLAB in a browser
-
-For an individual MathWorks account, start an interactive session on the Docker host. The first command checks that the proxy can load offline and exits before starting MATLAB. The second starts the browser service.
+Use a dedicated session because FalCAuN clears the MATLAB workspace. The first command checks that the proxy can load offline and exits before starting MATLAB. The second starts the browser service.
 
 ```sh
 docker run --rm --init --shm-size=512m --network none falcaun:matlab matlab-browser --version
@@ -67,9 +69,23 @@ docker run --rm -it --init --shm-size=512m --name falcaun-browser \
   -p 127.0.0.1:8888:8888 falcaun:matlab matlab-browser
 ```
 
-Open the tokenized URL printed by the proxy on the Docker host and sign in. Use `127.0.0.1` as the hostname if needed. Keep the token private. The launcher clears `PYTHONEXECUTABLE` for the browser process so that the proxy uses its own Python environment. FalCAuN commands run with `docker exec` retain the Jep configuration.
+Open the URL printed by the proxy in a browser on the Docker host and sign in. Use `127.0.0.1` as the hostname if needed. Keep the token private. In the MATLAB **Command Window** at the `>>` prompt, run these commands once per session. If the window is hidden, click its icon in the bottom sidebar.
 
-The browser session is separate from the fresh Engine started by `smoke-test-matlab`. Opening the desktop alone does not run the Simulink check.
+```matlab
+assert(license('checkout', 'Simulink') == 1)
+matlab.engine.shareEngine('FalCAuN_Browser')
+matlab.engine.engineName
+```
+
+Confirm that MATLAB reports `FalCAuN_Browser`. Leave the session running and run the check in a second terminal on the Docker host.
+
+```sh
+docker exec -it falcaun-browser smoke-test-matlab --reuse-engine
+```
+
+Look for `Acquired usable locked FalCAuN session: FalCAuN_Browser` in the test output to confirm that FalCAuN connected to the signed-in session. If no shared FalCAuN session is available, `--reuse-engine` allows FalCAuN to start a fresh Engine, which may require a separate license checkout.
+
+When finished, run `docker stop falcaun-browser` on the host. The container is removed automatically.
 
 ### Benchmark files
 
