@@ -1,30 +1,54 @@
 FalCAuN Examples with Clojure
 =============================
 
-This directory contains examples to directly execute FalCAuN via Clojure. 
+Install [Leiningen](https://leiningen.org/) and the [FalCAuN core prerequisites](../../README.md#installation-of-the-core-module),
+including Java 21, Maven, LTSmin and Owl. Set `JAVA_HOME` to your JDK before installing Jep.
+Run the setup commands below from the repository root.
 
-Requirements
-------------
+Python Mealy machine
+--------------------
 
-- [Leiningen](https://leiningen.org/)
-- FalCAuN
-
-We assume that the environment variable `MATLAB_HOME` is appropriately specified.
-
-`project.clj` declares the MATLAB Engine API for Java (`[com.mathworks/engine "1.1" :scope "provided"]`) explicitly because FalCAuN does not bundle it. It is the `engine.jar` of your MATLAB installation, installed to your local Maven repository by `mvn clean --projects matlab` in FalCAuN. The native library path of MATLAB is set separately in `:jvm-opts`.
-
-The Simulink models used by the MATLAB examples (the automatic transmission model in `auto_trans.clj`) are set up by the shared benchmark definitions in [`benchmarks/simulink`](../../benchmarks/simulink/README.md), and the models are provided by Git submodules. Initialize them with `git submodule update --init --recursive` and run the examples from inside the FalCAuN repository: the path of the benchmark definition is resolved by searching upwards from the current working directory.
-
-Usage
------
+This example uses Jep to call a Python implementation of a Mealy machine. It runs
+without MATLAB, Simulink or any benchmark submodules.
 
 ```sh
-lein exec -p cart-pole.clj
+unset MATLAB_HOME
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install jep==4.4.0
+export PYTHONEXECUTABLE="$PWD/.venv/bin/python"
+export JEP_JAVA_LIBRARY_PATH="$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/jep"
+
+mvn install --also-make --projects core,examples,python -DargLine="-Djava.library.path=$JEP_JAVA_LIBRARY_PATH"
+(cd example/clojure && lein exec -p mealy-python.clj)
 ```
 
-For the scripts using Python, you probably have to set some environment variables appropriately, such as:
+The example should print a counterexample to the first property. For instance,
+input `a b` produces `p p`, so the first `p` is followed by another `p`.
+The verifier may find a different trace.
+
+MATLAB and Simulink
+-------------------
+
+Set `MATLAB_HOME` to your MATLAB installation to enable the MATLAB examples.
+When it is unset or blank, Leiningen omits both `FalCAuN-matlab` and the MATLAB
+Engine API. The Jep native library path is independent of this setting.
 
 ```sh
-export JEP_JAVA_LIBRARY_PATH="$PWD/.venv/lib/python3.10/site-packages/jep"
-export PYTHONEXECUTABLE="$PWD/.venv/bin/python3.10"
+export MATLAB_HOME=/usr/local/MATLAB/R2026b
+mvn clean --projects matlab
+mvn install --also-make --projects matlab,python -DskipTests
+git submodule update --init --recursive
+```
+
+The clean step installs your MATLAB installation's `engine.jar` into the local
+Maven repository. The Clojure project declares it as a provided dependency and
+sets MATLAB's native library paths. See the [MATLAB installation instructions](../../README.md#installation-of-the-matlab-module).
+
+Follow the [Simulink benchmark instructions](../../benchmarks/simulink/README.md)
+to prepare the automatic transmission example data. Then run the example from
+its directory so the script can locate the shared benchmark definitions.
+
+```sh
+(cd example/clojure && lein exec -p ATS1.clj)
 ```
