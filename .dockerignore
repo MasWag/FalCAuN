@@ -1,9 +1,13 @@
 # Start from an empty build context. Do not include local builds, credentials,
-# submodules, MATLAB models, or checkpoints even in intermediate layers.
+# submodules, third-party models, or checkpoints even in intermediate layers.
 **
 !LICENSE
 !pom.xml
+!falcaun
 !matlab/pom.xml
+!matlab/src/main/java/**/*.java
+!matlab/src/test/java/net/maswag/falcaun/simulink/SimulinkModelTest.java
+!matlab/src/test/resources/MATLAB/pass_through.slx
 !core/pom.xml
 !core/src/**/*.java
 !core/src/main/antlr4/*.g4

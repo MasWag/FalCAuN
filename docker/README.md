@@ -25,40 +25,68 @@ lein exec -p mealy-python.clj
 
 The shell starts in `/workspace`. Mount your own files there with `-v "$PWD:/workspace"`. The included sources and scripts live under `/opt/falcaun`. Additional scripts may need extra dependencies or network access on first use.
 
-The image uses Ubuntu 26.04, OpenJDK 21, Maven, Kotlin 1.9.24, kscript 4.2.3, Leiningen, Clojure 1.11.1, Python 3.14, Jep 4.4.0, Owl 21.0 and the LTSmin 3.1.0 tools used by AutomataLib. The build reads `matlab/pom.xml` to discover the Maven modules. It excludes the MATLAB sources, Engine API, benchmark models and model checkpoints.
+The image uses Ubuntu 26.04, OpenJDK 21, Maven, Kotlin 1.9.24, kscript 4.2.3, Leiningen, Clojure 1.11.1, Python 3.14, Jep 4.4.0, Owl 21.0 and the LTSmin 3.1.0 tools used by AutomataLib. Maven reads `matlab/pom.xml` to discover the modules. This image excludes the MATLAB sources, Engine API, benchmark models and model checkpoints.
 
-## FalCAuN with MATLAB and Simulink (legacy)
+## FalCAuN with MATLAB and Simulink
 
-This separate recipe uses the MathWorks image and clones FalCAuN from GitHub. It requires a MATLAB and Simulink license.
+Build `falcaun:matlab` locally from this checkout. This recipe extends the [MathWorks R2026b image](https://hub.docker.com/r/mathworks/matlab) with Simulink, OpenJDK 21 and all four FalCAuN modules. The build downloads dependencies and uses the Engine API in the container's MATLAB installation. It runs the common checks and uses `smoke-test-matlab --dry-run` to verify that JUnit finds the Simulink test. The build does not start MATLAB or require license credentials.
 
 ```sh
 docker build -f docker/Dockerfile.matlab -t falcaun:matlab .
-docker run --rm --shm-size=512M -p 127.0.0.1:5901:5901 -p 127.0.0.1:6080:6080 -it falcaun:matlab -vnc
+docker run --rm --network none falcaun:matlab smoke-test
+docker run --rm --network none falcaun:matlab falcaun --help
 ```
 
-### Connect to the VNC environment
+The first check runs the same examples as the MATLAB-free image. The second checks that the command-line tool can load the Java Engine API. The image starts a shell in `/workspace` as the `matlab` user by default.
 
-Then, connect to the container via VNC. We have the following two methods.
+### Run the licensed check
 
-- If you use a VNC client, connect to display 1 (or port 5901).
-- If you do not use a VNC client, open http://localhost:6080 with a browser.
+Choose one of the following license options. Both run the repository's `pass_through.slx` model with linear, constant, then linear interpolation. The test checks for nonempty output and matching results from the two linear runs. Maven runs offline. Success ends with `FalCAuN MATLAB smoke test passed.`
 
-If you are asked to enter a password, please type `matlab`.
+#### Network license or license file
 
-### Open MATLAB and activate
+By default, `smoke-test-matlab` starts a fresh MATLAB Engine from Java. For a network license, set `MLM_LICENSE_FILE` on the host to the license server address supplied by your administrator. The container needs access to that server.
 
-Click the MATLAB icon on the desktop and activate the MATLAB license.
+```sh
+docker run --rm --init --shm-size=512m -e MLM_LICENSE_FILE falcaun:matlab smoke-test-matlab
+```
 
-### Enable MATLAB engine
+For a license file, mount it read-only and point `MLM_LICENSE_FILE` at its path inside the container.
 
-Then, execute `matlab.engine.shareEngine` to share this MATLAB session with FalCAuN.
+```sh
+docker run --rm --init --shm-size=512m \
+  --mount type=bind,src=/absolute/path/to/license.lic,dst=/licenses/license.lic,readonly \
+  -e MLM_LICENSE_FILE=/licenses/license.lic falcaun:matlab smoke-test-matlab
+```
 
-### (Optional) Set up AT environment
+#### Individual MathWorks account
 
-If you use the AT environment, run `openExample('simulink_automotive/ModelingAnAutomaticTransmissionControllerExample')` in MATLAB. A window of the AT model will open.
+Use a dedicated session because FalCAuN clears the MATLAB workspace. The first command checks that the proxy can load offline and exits before starting MATLAB. The second starts the browser service.
 
-### Run the scripts
+```sh
+docker run --rm --init --shm-size=512m --network none falcaun:matlab matlab-browser --version
+docker run --rm -it --init --shm-size=512m --name falcaun-browser \
+  -p 127.0.0.1:8888:8888 falcaun:matlab matlab-browser
+```
 
-The Docker image clones FalCAuN **without** its Git submodules: the third-party Simulink models are not redistributed in the image (see `benchmarks/simulink/third_party/README.md`). To run the examples that use these models, initialize them in the container first: `cd /home/matlab/FalCAuN && git submodule update --init --recursive`.
+Open the URL printed by the proxy in a browser on the Docker host and sign in. Use `127.0.0.1` as the hostname if needed. Keep the token private. In the MATLAB **Command Window** at the `>>` prompt, run these commands once per session. If the window is hidden, click its icon in the bottom sidebar.
 
-Finally, you can run the Kotlin scripts. Open a terminal at the bottom of the desktop. Move to the directory containing examples of FalCAuN with `cd /home/matlab/FalCAuN/example/kotlin` and run a script, e.g., `./mealy-nox.main.kts` or `./ATS1.main.kts`. The examples using the Simulink benchmarks (e.g., `ATS1.main.kts`) run the shared definitions in `benchmarks/simulink` by their absolute paths, so the current directory of the MATLAB session does not matter for them.
+```matlab
+assert(license('checkout', 'Simulink') == 1)
+matlab.engine.shareEngine('FalCAuN_Browser')
+matlab.engine.engineName
+```
+
+Confirm that MATLAB reports `FalCAuN_Browser`. Leave the session running and run the check in a second terminal on the Docker host.
+
+```sh
+docker exec -it falcaun-browser smoke-test-matlab --reuse-engine
+```
+
+Look for `Acquired usable locked FalCAuN session: FalCAuN_Browser` in the test output to confirm that FalCAuN connected to the signed-in session. If no shared FalCAuN session is available, `--reuse-engine` allows FalCAuN to start a fresh Engine, which may require a separate license checkout.
+
+When finished, run `docker stop falcaun-browser` on the host. The container is removed automatically.
+
+### Benchmark files
+
+Keep the built image local. Both builds exclude third-party benchmark models and checkpoints. To use the automatic transmission (AT) benchmark, [prepare its files separately](../benchmarks/simulink/README.md) and mount them at runtime.

@@ -32,9 +32,13 @@ mv kscript-4.2.3 /opt/kscript
 
 download https://github.com/Meijuh/ltsmin/releases/download/v3.1.0/ltsmin-v3.1.0-linux.tgz \
     ltsmin.tgz 380ca32263915f1bbfbc0ab7af78290f7ab98a79849c31665df3a00fb93257d8
-# These are the two LTSmin tools used by AutomataLib.
-tar -xzf ltsmin.tgz -C /usr/local --strip-components=1 \
-    v3.1.0/bin/etf2lts-mc v3.1.0/bin/ltsmin-convert
+# GNU tar can fail to create nested paths under amd64 emulation on Apple
+# Silicon (Ubuntu bug 2166326). Stream the two tools to stdout instead.
+for tool in etf2lts-mc ltsmin-convert; do
+    tar -xOzf ltsmin.tgz "v3.1.0/bin/$tool" > "$tool"
+    test -s "$tool"
+    install -m 0755 "$tool" /usr/local/bin/
+done
 
 download https://github.com/owl-toolkit/owl/releases/download/release-21.0/owl-linux-amd64-21.0.zip \
     owl.zip 00f3e4dbe0ea880cb6131a7b0ee5743fbe668b068b4d54246e078b2588999af2
