@@ -54,6 +54,10 @@ WORKDIR /workspace
 # Cache dependencies without checking out a license or starting an engine.
 RUN smoke-test && smoke-test-matlab --dry-run
 
+# Keep the browser opt-in and let matlab-proxy generate a fresh token at startup.
+ENV MWI_ENABLE_TOKEN_AUTH=True
+COPY docker/matlab-browser.sh /usr/local/bin/matlab-browser
+
 # Pass commands straight to the shell or FalCAuN instead of launching MATLAB.
 ENTRYPOINT []
 CMD ["/bin/bash"]

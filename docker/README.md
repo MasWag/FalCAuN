@@ -57,4 +57,20 @@ docker run --rm --init --shm-size=512m \
 
 The check starts a fresh MATLAB Engine from Java and runs the repository's `pass_through.slx` model with linear, constant, then linear interpolation. It checks that the two linear runs agree. Maven runs offline. Success ends with `FalCAuN MATLAB smoke test passed.`
 
+### Sign in to MATLAB in a browser
+
+For an individual MathWorks account, start an interactive session on the Docker host. The first command checks that the proxy can load offline and exits before starting MATLAB. The second starts the browser service.
+
+```sh
+docker run --rm --init --shm-size=512m --network none falcaun:matlab matlab-browser --version
+docker run --rm -it --init --shm-size=512m --name falcaun-browser \
+  -p 127.0.0.1:8888:8888 falcaun:matlab matlab-browser
+```
+
+Open the tokenized URL printed by the proxy on the Docker host and sign in. Use `127.0.0.1` as the hostname if needed. Keep the token private. The launcher clears `PYTHONEXECUTABLE` for the browser process so that the proxy uses its own Python environment. FalCAuN commands run with `docker exec` retain the Jep configuration.
+
+The browser session is separate from the fresh Engine started by `smoke-test-matlab`. Opening the desktop alone does not run the Simulink check.
+
+### Benchmark files
+
 Keep the built image local. Both builds exclude third-party benchmark models and checkpoints. To use the automatic transmission (AT) benchmark, [prepare its files separately](../benchmarks/simulink/README.md) and mount them at runtime.
