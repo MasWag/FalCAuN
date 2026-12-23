@@ -28,6 +28,8 @@
 (import '(net.maswag.falcaun.python
           PythonSUL))
 
+(load-file "common.clj")
+
 ;; Path to the Python SUL. We keep it local to the clojure dir.
 (def python-file "./mealy_python.py")
 

@@ -16,9 +16,9 @@ jobs:
             tar xvf ltsmin-v3.1.0-linux.tgz
             sudo cp -r v3.1.0/* /usr
       - run:
-          name: Install OpenJDK 17
+          name: Install OpenJDK 21, Maven and Leiningen
           command: |
-            sudo apt-get update && sudo apt-get install openjdk-21-jdk maven unzip -y
+            sudo apt-get update && sudo apt-get install openjdk-21-jdk maven leiningen unzip -y
             sudo update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
             sudo update-alternatives --set javac /usr/lib/jvm/java-21-openjdk-amd64/bin/javac
       - run:
@@ -50,6 +50,24 @@ jobs:
           key: FalCAuN-{{ checksum "pom.xml" }}
       - run: MATLAB_HOME=/tmp/matlab_root mvn clean
       - run: MATLAB_HOME=/tmp/matlab_root mvn install -DskipTests=True
+      - run:
+          name: Check Clojure examples with and without MATLAB
+          command: |
+            cd example/clojure
+            export PYTHONEXECUTABLE="$(command -v python3)"
+            unset MATLAB_HOME
+            # Both MATLAB artifacts are installed locally, so also check their absence.
+            classpath=$(lein classpath)
+            if [[ "$classpath" == */FalCAuN-matlab/* || "$classpath" == */com/mathworks/engine/* ]]; then
+              echo "Unexpected MATLAB dependency without MATLAB_HOME" >&2
+              exit 1
+            fi
+            lein exec -p mealy-python.clj | tee mealy-python.log
+            grep -q '^cex input: ' mealy-python.log
+
+            classpath=$(MATLAB_HOME=/tmp/matlab_root lein classpath)
+            [[ "$classpath" == */FalCAuN-matlab/* ]]
+            [[ "$classpath" == */com/mathworks/engine/* ]]
       - run: MATLAB_HOME=/tmp/matlab_root mvn test -Dtest='!%regex[.*((Simulink((SULVerifier)|(SUL|Model)))|(MembershipOracle))Test.*]' -DskipTests=False
       - store_artifacts:
           path: target
